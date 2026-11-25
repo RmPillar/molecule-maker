@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SelectEvent } from "../src/render/Picking";
-import "./helpers";
+import { fakePubChem } from "./helpers";
 
 declare global {
   interface Window {
@@ -10,6 +10,7 @@ declare global {
 
 // Ethanoic acid: atom 1 is the methyl carbon, atom 2 the carboxyl carbon
 async function load(page: Page) {
+  await fakePubChem(page);
   await page.goto("/?demo=ethanoicAcid");
   await page.waitForFunction(() => window.experience !== undefined);
   // Let the initial camera fit settle

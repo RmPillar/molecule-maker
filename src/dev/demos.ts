@@ -76,6 +76,15 @@ export const DEMOS: Record<string, () => Molecule> = {
     return b.fill().molecule;
   },
 
+  // An ester: outside the local namer's scope
+  methylAcetate() {
+    const b = new MoleculeBuilder();
+    const c2 = b.add(1);
+    b.add(b.add(c2, "O"));
+    const o = b.add(c2, "O");
+    return b.order(c2, o, 2).fill().molecule;
+  },
+
   haloalkane() {
     const b = new MoleculeBuilder();
     const [c2, c3] = b.chain(1, 2) as [number, number];

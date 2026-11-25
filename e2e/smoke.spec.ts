@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fakePubChem } from "./helpers";
 
 test("loads the app and renders without errors", async ({ page }) => {
   const errors: string[] = [];
@@ -9,6 +10,7 @@ test("loads the app and renders without errors", async ({ page }) => {
     }
   });
 
+  await fakePubChem(page);
   await page.goto("/");
 
   await expect(page).toHaveTitle("Molecule Maker");

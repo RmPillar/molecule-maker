@@ -7,7 +7,76 @@ declare global {
   }
 }
 
-export async function open(page: Page, path = "/") {
+export interface FakeCompound {
+  cid: number;
+  title: string;
+  iupacName: string;
+  description?: string;
+}
+
+/**
+ * Answers PubChem requests locally so tests never hit the real service.
+ * `known` maps SMILES (as our app writes them) to compounds; anything else
+ * is "not found".
+ */
+export async function fakePubChem(
+  page: Page,
+  known: Record<string, FakeCompound> = {},
+) {
+  const byCid = new Map(Object.values(known).map((c) => [c.cid, c]));
+
+  await page.route("https://pubchem.ncbi.nlm.nih.gov/**", async (route) => {
+    const url = decodeURIComponent(route.request().url());
+    const smiles = url.match(/compound\/smiles\/(.+)\/cids/)?.[1];
+    const cid = Number(url.match(/compound\/cid\/(\d+)/)?.[1]);
+    const compound = byCid.get(cid);
+
+    if (smiles !== undefined) {
+      await route.fulfill({
+        json: { IdentifierList: { CID: [known[smiles]?.cid ?? 0] } },
+      });
+    } else if (compound && url.includes("/property/")) {
+      await route.fulfill({
+        json: {
+          PropertyTable: {
+            Properties: [
+              {
+                CID: cid,
+                Title: compound.title,
+                IUPACName: compound.iupacName,
+              },
+            ],
+          },
+        },
+      });
+    } else if (compound && url.includes("/description/")) {
+      await route.fulfill({
+        json: {
+          InformationList: {
+            Information: compound.description
+              ? [
+                  {
+                    CID: cid,
+                    Description: compound.description,
+                    DescriptionSourceName: "ChEBI",
+                  },
+                ]
+              : [],
+          },
+        },
+      });
+    } else {
+      await route.fulfill({ status: 404, json: {} });
+    }
+  });
+}
+
+export async function open(
+  page: Page,
+  path = "/",
+  known: Record<string, FakeCompound> = {},
+) {
+  await fakePubChem(page, known);
   await page.goto(path);
   await page.waitForFunction(() => window.experience !== undefined);
 }

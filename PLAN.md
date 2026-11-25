@@ -137,7 +137,9 @@ valence in v1.
    5. Alphabetise with di-/tri- multipliers, then assemble with suffix and locants.
    6. Anything out of scope returns `null`, and the panel shows the molecular formula with "name not
       available".
-3. **PubChem name:** if the molecule is found, PubChem's IUPAC name replaces the local one.
+3. **PubChem name:** used when the local namer returns nothing (esters, fused rings…). When both
+   exist the local name is kept, because PubChem's "IUPAC" names often use trivial names
+   ("toluene", "acetylene"); PubChem's common name appears separately as the compound title.
 
 ## Real-world lookup (PubChem)
 
@@ -249,4 +251,8 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
   "carboxy" prefixes rather than the preferred "…tricarboxylic acid" form (citric acid).
 - **Info panel (phase 6):** the name, molecular formula (Hill order) and molar mass are shown
   in a panel now; phase 7 adds the PubChem details to it.
+- **PubChem lookups (phase 7):** SMILES comes from the shared chemistry worker; lookups wait for
+  500 ms of no edits, cancel when superseded, are spaced ≥220 ms apart, and are cached in memory
+  and localStorage (found: 30 days, not found: 1 day). ChEBI descriptions are preferred over
+  regulatory notes. Browser tests answer PubChem requests locally and never hit the real service.
 - **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).

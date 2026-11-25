@@ -1,6 +1,6 @@
 import { watch } from "vue";
-import { ChemClient } from "../chem/chemClient";
 import { resolveLayout } from "../chem/layouts";
+import { chemClient } from "../chem/services";
 import { layoutSimple } from "../core/layout/simple";
 import type World from "../render/World";
 import { useDisplayStore } from "../stores/display";
@@ -21,7 +21,7 @@ export function connectScene(world: World): () => void {
   const molecule = useMoleculeStore();
   const interaction = useInteractionStore();
   const display = useDisplayStore();
-  const chem = new ChemClient();
+  const chem = chemClient();
 
   let request = 0;
   let first = true;
@@ -91,6 +91,5 @@ export function connectScene(world: World): () => void {
   return () => {
     window.clearTimeout(warmUp);
     stops.forEach((stop) => stop());
-    chem.dispose();
   };
 }

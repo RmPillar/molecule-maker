@@ -1,8 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { useInfoStore } from "../../src/stores/info";
-import { useMoleculeStore } from "../../src/stores/molecule";
 import { Builder } from "../core/helpers";
+
+const lookup = vi.fn();
+vi.mock("../../src/chem/services", () => ({
+  chemClient: () => ({ smiles: async () => "CC(=O)OC" }),
+  pubchemClient: () => ({ lookup }),
+}));
+
+const { useInfoStore } = await import("../../src/stores/info");
+const { useLookupStore } = await import("../../src/stores/lookup");
+const { useMoleculeStore } = await import("../../src/stores/molecule");
 
 describe("info store", () => {
   beforeEach(() => {
@@ -39,5 +47,52 @@ describe("info store", () => {
 
     expect(info.name).toBeNull();
     expect(info.formula.length).toBeGreaterThan(0);
+  });
+
+  it("falls back to PubChem's IUPAC name when ours isn't available", () => {
+    const molecule = useMoleculeStore();
+    const info = useInfoStore();
+    const lookupStore = useLookupStore();
+    const b = new Builder("C");
+    const c2 = b.add(1);
+    b.add(b.add(c2, "O"));
+    b.order(c2, b.add(c2, "O"), 2);
+    molecule.reset(b.molecule);
+
+    lookupStore.state = {
+      status: "found",
+      compound: {
+        cid: 6584,
+        title: "Methyl acetate",
+        iupacName: "methyl acetate",
+        description: null,
+        imageUrl: "",
+        pageUrl: "",
+      },
+    };
+
+    expect(info.name).toBe("methyl acetate");
+    expect(info.nameFromPubChem).toBe(true);
+  });
+
+  it("prefers our systematic name over PubChem's", () => {
+    const molecule = useMoleculeStore();
+    const info = useInfoStore();
+    const lookupStore = useLookupStore();
+    molecule.reset(new Builder("C").molecule);
+    lookupStore.state = {
+      status: "found",
+      compound: {
+        cid: 297,
+        title: "Methane",
+        iupacName: "methane",
+        description: null,
+        imageUrl: "",
+        pageUrl: "",
+      },
+    };
+
+    expect(info.name).toBe("methane");
+    expect(info.nameFromPubChem).toBe(false);
   });
 });
