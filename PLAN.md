@@ -1,0 +1,229 @@
+# Molecule Maker — Plan
+
+An interactive, Molymod-style molecule builder for the web. Users build carbon-based molecules from
+ball-and-stick atoms, see them in a simple or realistic layout, get an IUPAC name automatically, and
+see real-world information when the molecule is known to PubChem.
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| Build | Vite 8, TypeScript (strict) |
+| 3D | Three.js (`three/webgpu`, WebGPURenderer with automatic WebGL2 fallback), TSL for materials |
+| UI | Vue 3 + Pinia, Tailwind 4 |
+| Animation | GSAP (3D tweens and UI transitions) |
+| Chemistry engine | RDKit.js (`@rdkit/rdkit`, WASM) in a Web Worker |
+| Real-world data | PubChem PUG REST (CORS-enabled, no key) |
+| Tests | Vitest (+ `@vue/test-utils`, happy-dom), Playwright for end-to-end |
+
+## Existing code
+
+The folder holds a starter from an earlier project ("soft-body"). We keep the `Experience` singleton
+structure (Sizes / Time / Camera / Renderer / Environment / World / Debug Inspector), convert it to
+TypeScript, and remove the leftovers: `monkey.glb`, `public/draco`, the floor helpers in
+`Experience/utils.js`, the placeholder plane in `World.js`, `Resources` (nothing to load), and the
+unused `src/assets`. We also rename the package and page title.
+
+## Architecture
+
+Three layers, with dependencies pointing inward only:
+
+```
+src/
+  core/            Pure TypeScript, no Three/Vue: fully unit-testable
+    elements.ts      element table: symbol, valence, colour, radius, mass
+    molecule.ts      MoleculeGraph: atoms, bonds, valence queries
+    edits.ts         add atom / add ring / remove atom / set bond order / fill H
+    fragments.ts     connected-component analysis for "which side to keep"
+    rings.ts         ring templates (cyclopropane to cyclohexane, benzene)
+    history.ts       undo/redo snapshot stack
+    serialise.ts     versioned JSON save format, graph <-> MOL block
+    layout/simple.ts textbook layout (straight main chain, perpendicular branches)
+    naming/          our own IUPAC namer (see below)
+  chem/            Wrappers around external engines
+    rdkit.worker.ts  RDKit in a worker: canonical SMILES, 3D embed + MMFF, SMILES -> graph
+    rdkitClient.ts   promise-based worker API
+    pubchem.ts       lookup + caching
+  render/          Three.js scene (the Experience classes)
+    MoleculeView.ts  atom/bond meshes kept in sync with the graph
+    Picking.ts       hover/click raycasting
+    materials.ts     TSL materials (element colours, highlight, fragment tint)
+  ui/              Vue components
+  stores/          Pinia: molecule store (graph + history + display mode), UI store
+```
+
+**Data flow:** the Pinia molecule store owns the `MoleculeGraph`. Every edit goes through the store,
+which records a history snapshot. The render layer watches the store and reconciles meshes, and the
+naming and lookup pipeline runs (debounced) on each change. Picking events go from the render layer
+into the UI store, which opens the right Vue menu at the cursor position.
+
+## Chemistry rules
+
+**Elements and bond slots:** C 4, H 1, O 2, N 3, S 2, P 3, F/Cl/Br/I 1. No charges, ions or expanded
+valence in v1.
+
+- A bond of order *n* uses *n* slots on both atoms.
+- **Add menu:** an element is greyed out if the selected atom has no free slot. Rings are also listed
+  in the add menu; each ring attaches with one single bond, so it needs one free slot.
+- **Bond menu:** single, double or triple. Raising the order removes attached hydrogens from either
+  end as needed. An option is greyed out only if it still won't fit after removing them.
+- **Fill hydrogens:** a button adds an H to every empty slot.
+- **Empty slots:** for naming and PubChem lookup, empty slots count as implicit hydrogens. The info
+  panel shows "N empty slots" with a quick Fill-H button, so it's clear the model is unfinished.
+
+**Removing an atom:**
+
+1. Delete the atom, then compute the connected components of what remains.
+2. Components that are a single hydrogen are deleted along with the atom, since they're its own
+   hydrogens.
+3. If 0 or 1 non-trivial components remain (a chain end, or an atom inside a ring), remove the atom
+   straight away.
+4. Otherwise enter "choose a side" mode: each fragment is tinted a different colour, hovering one
+   brightens it, and clicking it keeps it and discards the rest. Escape cancels.
+
+## Rendering
+
+- **Atoms:** spheres with a shared geometry. Radius is a scaled covalent radius, so H is clearly
+  small and the halogens clearly large.
+- **Colours:** Molymod-style. C is near-black (dark grey with a TSL rim/fresnel term so it reads on
+  a dark background), H white, O red, N blue, Cl green, F pale green, Br dark red, I purple, S yellow,
+  P orange.
+- **Bonds:** grey cylinders running between atom surfaces.
+  - Double and triple bonds are 2 or 3 thinner parallel cylinders.
+  - The offset direction comes from neighbouring atoms, so a double bond lies in the molecule's plane.
+- **Highlight:** hovering an atom or bond swaps it to a TSL highlight material (emissive fresnel rim
+  with a gentle pulse driven by a time uniform). The cursor becomes a pointer.
+- **Click vs drag:** clicks are told apart from OrbitControls drags by a small movement threshold.
+- **Animation:** GSAP handles new atoms "popping" in (scale), removed fragments shrinking out, the
+  camera re-framing to fit the molecule, and the display-mode switch.
+
+## Display modes
+
+- **Simple mode** (`core/layout/simple.ts`, deterministic and pure):
+  - The longest carbon chain lies along X.
+  - Branches go perpendicular, alternating ±Y, and recurse with alternating axes.
+  - Rings are regular polygons in the plane.
+  - Each atom's substituents/hydrogens go in the free orthogonal directions (±Y, ±Z).
+  - Tests check that no two atoms overlap and that bond lengths stay constant.
+- **Realistic mode:**
+  1. Send a MOL block to the RDKit worker.
+  2. Add temporary hydrogens for empty slots, then run ETKDG 3D embedding and MMFF94 minimisation.
+  3. Return coordinates for the user's own atoms only (temporary hydrogens are dropped).
+  4. Results are cached by canonical SMILES.
+- **Switching modes:** GSAP tweens every atom from its old position to its new one, and bonds follow
+  each frame. Edits made in realistic mode recompute the geometry, then tween into place.
+
+## Naming
+
+1. **Canonical SMILES:** computed by RDKit; it is the cache key and the PubChem query.
+2. **Local namer** (`core/naming/`): runs instantly on every edit. Scope for v1:
+   - Acyclic and monocyclic compounds.
+   - Alkanes, alkenes and alkynes.
+   - Haloalkanes, alcohols, thiols, ethers (as alkoxy), amines, aldehydes, ketones,
+     carboxylic acids and nitriles.
+   - Cycloalkanes and simple substituted benzenes.
+
+   Steps:
+   1. Pick the principal characteristic group from a priority table.
+   2. Select the parent chain or ring by current IUPAC rules: most principal groups, ring vs chain,
+      longest chain, most multiple bonds, lowest locants.
+   3. Number it.
+   4. Name substituents, including complex ones recursively.
+   5. Alphabetise with di-/tri- multipliers, then assemble with suffix and locants.
+   6. Anything out of scope returns `null`, and the panel shows the molecular formula with "name not
+      available".
+3. **PubChem name:** if the molecule is found, PubChem's IUPAC name replaces the local one.
+
+## Real-world lookup (PubChem)
+
+1. `GET /rest/pug/compound/smiles/{smiles}/cids/JSON` gives the CID, or "not found".
+2. `/compound/cid/{cid}/property/Title,IUPACName,MolecularFormula,MolecularWeight/JSON`
+3. `/compound/cid/{cid}/description/JSON` gives a description paragraph with its source attribution.
+4. `/compound/cid/{cid}/PNG` gives a 2D depiction, plus a link out to the PubChem page.
+
+Handling:
+
+- Requests are debounced (~600 ms after the last edit) and stale requests are aborted.
+- Results are cached in memory and in `localStorage` by canonical SMILES.
+- We stay under PubChem's 5 requests/second limit.
+- The info panel shows a "Known compound" badge with the common name, IUPAC name, formula, molar
+  mass, description and image. Otherwise it shows "Not found in PubChem", with the formula and mass
+  computed locally.
+
+## UI (Vue)
+
+| Component | Purpose |
+| --- | --- |
+| `TopBar` | Undo / redo, Simple ⇄ Realistic toggle, Fill H, Save, Load, Library, New |
+| `AtomMenu` | At the cursor: Add atom…, Remove atom; shows the element and used/free slots |
+| `AddPanel` | Element grid (coloured swatches) + ring templates, with unavailable options greyed out and a tooltip saying why |
+| `BondMenu` | Single / double / triple, with unavailable orders greyed out |
+| `FragmentPicker` | Hint banner during "choose a side" mode |
+| `InfoPanel` | Name, formula, mass, empty-slot count, PubChem details |
+| `LibraryDialog` | Starter molecules |
+| `StartScreen` | Empty state: "Start with a carbon" or pick from the library |
+
+- **Keyboard:** Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Escape (close a menu or cancel), Delete (remove the
+  selected atom).
+- **Menu animation:** menus animate in with GSAP.
+
+## Undo/redo, save/load, library
+
+- **History:** immutable graph snapshots (molecules are small, so this is simpler and safer than
+  inverse commands). Capped at 200 entries. Display mode is not part of history.
+- **Save:** download a versioned `.molecule.json` file.
+- **Load:** a file picker validates the schema version and contents before replacing the molecule
+  (one undo step).
+- **Autosave:** the current molecule is kept in `localStorage`, so a refresh doesn't lose work.
+- **Library:** stored as SMILES and converted to a graph through RDKit, which also tests the import
+  path. Contents: methane, ethane, ethene, ethyne, propane, butane, 2-methylpropane, ethanol,
+  methanal, propanone, ethanoic acid, methylamine, chloromethane, cyclohexane and benzene.
+
+## Testing
+
+Tests are written alongside each phase, not at the end.
+
+- **Unit tests (Vitest):**
+  - Valence and slot maths, every edit operation, fragment detection (chain end, middle of a chain,
+    3- and 4-way branch points, ring atoms).
+  - History, serialisation round-trips, and simple-layout invariants.
+- **Namer fixtures:** a table of ~150 SMILES → expected names covering every supported class and
+  tricky locant and alphabetising cases. Expected names are checked against PubChem once by a
+  script, then committed so tests run offline.
+- **RDKit integration tests:** RDKit's WASM build runs in Node. Tests cover SMILES output, 3D embed
+  sanity (bond lengths roughly 1.5 Å for C–C, tetrahedral angles close to 109.5°), and library
+  import.
+- **PubChem client tests:** use mocked `fetch` (found, not found, network error, abort, cache hit).
+- **Vue component tests:** greyed-out options, menu actions dispatching the right store edits.
+- **Playwright end-to-end:** build propan-2-ol from scratch, remove a middle atom and choose a side,
+  undo/redo, mode toggle, save → load round-trip.
+- **Rendering:** no pixel tests; logic is kept out of the render layer so it can be tested in `core/`.
+
+## Phases
+
+1. **Setup:** TypeScript conversion, Vue + Pinia mount over the canvas, Vitest + Playwright,
+   ESLint/Prettier, clean out leftovers.
+2. **Core model:** elements, graph, edits, fragments, history, plus tests.
+3. **Rendering:** atom/bond meshes, colours/sizes, simple layout, picking + highlight.
+4. **Interaction:** atom menu, add panel (elements + rings), bond menu, remove + choose-a-side, Fill H,
+   undo/redo shortcuts.
+5. **RDKit:** worker, SMILES, realistic mode, GSAP mode-switch animation.
+6. **Naming:** local namer + fixture suite.
+7. **PubChem:** client, caching, info panel.
+8. **Persistence and library:** save/load/autosave, starter library, start screen.
+9. **Polish:** camera framing, menu animations, end-to-end tests. (Deploy to Vercel later.)
+
+Each phase ends with something usable in the browser.
+
+## Out of scope for v1
+
+Stereochemistry (cis/trans, R/S), charges and ions, expanded valence (e.g. SO₄-style sulfur), fused
+and bridged ring naming, esters and amides in the local namer (PubChem will still name them if they
+are known), bonding two existing atoms to close an arbitrary ring, and removing a bond on its own.
+
+## Decisions log
+
+- **Bond order vs full atoms:** changing a bond's order removes as many hydrogens as needed from
+  each end atom to free the slots. An order is only greyed out if there still wouldn't be enough
+  slots after removing every attached H.
+- **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).
