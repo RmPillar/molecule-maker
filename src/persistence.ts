@@ -43,10 +43,12 @@ export function writeAutosave(
 
 export function readPrefs(storage = safeLocalStorage()): Prefs {
   try {
-    const prefs = JSON.parse(storage?.getItem(PREFS_KEY) ?? "{}") as Prefs;
-    return prefs.displayMode === "simple" || prefs.displayMode === "realistic"
-      ? { displayMode: prefs.displayMode }
-      : {};
+    const stored = JSON.parse(storage?.getItem(PREFS_KEY) ?? "{}") as Prefs;
+    const prefs: Prefs = {};
+    if (stored.displayMode === "simple" || stored.displayMode === "realistic") {
+      prefs.displayMode = stored.displayMode;
+    }
+    return prefs;
   } catch {
     return {};
   }

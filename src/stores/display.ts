@@ -3,11 +3,13 @@ import { ref } from "vue";
 
 export type DisplayMode = "simple" | "realistic";
 
-/** How the molecule is drawn; not part of undo history */
+/** How the molecule is laid out and drawn; not part of undo history */
 export const useDisplayStore = defineStore("display", () => {
   const mode = ref<DisplayMode>("simple");
   /** Progress of the realistic shape calculation */
   const status = ref<"ready" | "calculating" | "failed">("ready");
+  /** Bumped to ask the 3D view to fit the molecule */
+  const fitRequests = ref(0);
 
   function setMode(next: DisplayMode) {
     mode.value = next;
@@ -20,5 +22,9 @@ export const useDisplayStore = defineStore("display", () => {
     setMode(mode.value === "simple" ? "realistic" : "simple");
   }
 
-  return { mode, status, setMode, toggle };
+  function requestFit() {
+    fitRequests.value++;
+  }
+
+  return { mode, status, fitRequests, setMode, toggle, requestFit };
 });

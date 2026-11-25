@@ -82,6 +82,10 @@ export function connectScene(world: World): () => void {
       () => void refresh({ modeChanged: true }),
     ),
     watch(
+      () => display.fitRequests,
+      () => world.fitView(),
+    ),
+    watch(
       () => interaction.selected,
       (target) => world.view.setSelected(target),
     ),

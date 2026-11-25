@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SelectEvent } from "../src/render/Picking";
-import { fakePubChem } from "./helpers";
+import { atomPosition, open } from "./helpers";
 
 declare global {
   interface Window {
@@ -10,11 +10,7 @@ declare global {
 
 // Ethanoic acid: atom 1 is the methyl carbon, atom 2 the carboxyl carbon
 async function load(page: Page) {
-  await fakePubChem(page);
-  await page.goto("/?demo=ethanoicAcid");
-  await page.waitForFunction(() => window.experience !== undefined);
-  // Let the initial camera fit settle
-  await page.waitForTimeout(800);
+  await open(page, "/?demo=ethanoicAcid");
   await page.evaluate(() => {
     window.selections = [];
     window.experience!.world.picking.on("select", (event) =>
@@ -23,8 +19,8 @@ async function load(page: Page) {
   });
 }
 
-const screenPosition = (page: Page, atomId: number) =>
-  page.evaluate((id) => window.experience!.world.screenPosition(id)!, atomId);
+// Waits for the camera and atoms to stop moving
+const screenPosition = atomPosition;
 
 const cursor = (page: Page) =>
   page.locator("canvas").evaluate((c) => c.style.cursor);

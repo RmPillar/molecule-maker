@@ -1,6 +1,8 @@
 import type { Layout } from "../core/layout/layout";
 import type { AtomId, Molecule } from "../core/molecule";
 import Experience from "./Experience";
+import type { Insets } from "./framing";
+import { BACKGROUND } from "./materials";
 import MoleculeView from "./MoleculeView";
 import Picking from "./Picking";
 
@@ -21,6 +23,7 @@ export default class World {
 
   constructor() {
     this.experience.scene.add(this.view.group);
+    this.experience.renderer.setBackground(BACKGROUND);
 
     this.picking = new Picking(this.view);
     this.picking.on("hover", (target) => this.view.setHovered(target));
@@ -40,6 +43,21 @@ export default class World {
     this.experience.camera.fit(this.view.boundingRadius(layout), {
       zoomIn: reframe,
       animate,
+    });
+  }
+
+  /** Frames the molecule clear of the UI, zooming out if it no longer fits */
+  setInsets(insets: Insets, { animate = true } = {}) {
+    const { camera } = this.experience;
+    camera.setInsets(insets, { animate });
+    camera.fit(this.view.boundingRadius(this.layout), { animate });
+  }
+
+  /** Fits the camera to the whole molecule and undoes panning */
+  fitView() {
+    this.experience.camera.fit(this.view.boundingRadius(this.layout), {
+      zoomIn: true,
+      recenter: true,
     });
   }
 

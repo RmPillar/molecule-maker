@@ -1,14 +1,29 @@
 import * as THREE from "three/webgpu";
 import {
+  cameraFar,
+  cameraNear,
+  cameraProjectionMatrix,
+  cameraProjectionMatrixInverse,
   color,
   dot,
+  max,
+  modelScale,
+  select,
+  sqrt,
+  varying,
+  vec3,
+  viewZToPerspectiveDepth,
   mix,
-  float,
-  normalView,
-  positionViewDirection,
-  pow,
+  modelViewMatrix,
+  normalLocal,
+  normalize,
+  positionLocal,
+  screenDPR,
+  screenSize,
   sin,
   time,
+  vec2,
+  vec4,
 } from "three/tsl";
 import { ELEMENTS, type ElementSymbol } from "../core/elements";
 
@@ -17,118 +32,261 @@ export function displayRadius(element: ElementSymbol): number {
   return 0.12 + 0.35 * ELEMENTS[element].covalentRadius;
 }
 
+/** Canvas background: light, so the dark outlines stand out */
+export const BACKGROUND = 0xe7e5e4;
+
 const BOND_COLOR = 0x9ca3af;
-const RIM_COLOR = 0x6b7280;
 const HIGHLIGHT_COLOR = 0x60a5fa;
 const REMOVAL_COLOR = 0xef4444;
+const OUTLINE_COLOR = 0x18181b;
+const HIGHLIGHT_OUTLINE_COLOR = 0x2563eb;
+
+/** Outline thickness in CSS pixels */
+const ATOM_OUTLINE_PX = 3.5;
+// Thinner on bonds so double/triple bond strands stay distinct
+const BOND_OUTLINE_PX = 2.25;
 
 /** One tint per piece when choosing which side to keep (avoids red and blue) */
 export const FRAGMENT_COLORS = [0x22c55e, 0xf59e0b, 0xa855f7, 0x06b6d4];
 
-// Edge-on glow: 0 facing the camera, 1 at the silhouette
-const fresnel = (power: number) =>
-  pow(float(1).sub(dot(normalView, positionViewDirection).abs()), power);
-
-function baseMaterial(hex: number) {
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.35 });
-  material.colorNode = color(hex);
-  // A soft rim keeps near-black carbon readable against the dark background
-  material.emissiveNode = color(RIM_COLOR).mul(fresnel(3)).mul(0.6);
-  return material;
-}
-
-function highlightMaterial(hex: number) {
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.35 });
-  material.colorNode = color(hex);
-  const pulse = sin(time.mul(6)).mul(0.1).add(0.3);
-  material.emissiveNode = color(HIGHLIGHT_COLOR).mul(
-    fresnel(2).mul(1.4).add(pulse),
-  );
-  return material;
-}
-
 /** How a piece looks while the user chooses which one to keep */
 export type FragmentState = "normal" | "active" | "dimmed";
 
-/** Element colour washed with `tint`; active pieces glow, dimmed ones fade */
-function tintedMaterial(hex: number, tint: number, state: FragmentState) {
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.4 });
-  const washed = mix(color(hex), color(tint), 0.55);
-  material.colorNode = state === "dimmed" ? washed.mul(0.3) : washed;
-  material.emissiveNode =
-    state === "active"
-      ? color(tint).mul(
-          fresnel(2)
-            .mul(1.4)
-            .add(sin(time.mul(6)).mul(0.1).add(0.35)),
-        )
-      : color(tint).mul(fresnel(3).mul(state === "dimmed" ? 0.15 : 0.5));
+export type OutlineState = "normal" | "highlight" | { tint: number };
+
+const pulse = (base: number) => sin(time.mul(6)).mul(0.1).add(base);
+
+// Two tones: a lit side and a shadow side, with a hard edge between them
+const toonGradient = (() => {
+  const texture = new THREE.DataTexture(
+    new Uint8Array([150, 255]),
+    2,
+    1,
+    THREE.RedFormat,
+  );
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+})();
+
+interface SurfaceOptions {
+  /** Wash the colour towards this tint (choosing a piece, removal) */
+  tint?: number;
+  state?: FragmentState | "highlight";
+}
+
+const BLACK = 0x000000;
+
+/** Base colour and glow for a surface in a given state */
+function shading(hex: number, { tint, state = "normal" }: SurfaceOptions) {
+  const washed = mix(
+    color(hex),
+    color(tint ?? hex),
+    tint === undefined ? 0 : 0.55,
+  );
+  const lit = state === "highlight" || state === "active";
+  return {
+    // Unchosen pieces fade towards the background
+    base: state === "dimmed" ? mix(washed, color(BACKGROUND), 0.65) : washed,
+    glow: color(lit ? (tint ?? HIGHLIGHT_COLOR) : BLACK).mul(
+      lit ? pulse(0.3) : 0,
+    ),
+  };
+}
+
+const toonMaterial = () =>
+  new THREE.MeshToonNodeMaterial({ gradientMap: toonGradient });
+
+/** Cel-shaded surface in an element's colour, optionally tinted or lit */
+function surface(hex: number, options: SurfaceOptions = {}) {
+  const { base, glow } = shading(hex, options);
+  const material = toonMaterial();
+  material.colorNode = base;
+  material.emissiveNode = glow;
   return material;
 }
 
 /**
- * Shared materials: one base and one highlight variant per element plus the
- * bonds. Hovering swaps a mesh's material rather than cloning per mesh.
+ * Atoms draw their own outline. The sphere is enlarged on screen by the
+ * outline width; each fragment casts its view ray at the true sphere. Hits
+ * are shaded with the exact sphere normal; misses form the ring.
+ *
+ * For depth the whole atom, ring included, is a flat disc at the sphere's
+ * front-most point. A bond tilted even slightly towards the camera really
+ * does poke out through the curved front of the ball near its edge, which
+ * looks messy with outlines; the disc hides anything behind it, so bonds
+ * tuck cleanly under the atom unless they point well towards the viewer.
+ */
+function atomSurface(
+  hex: number,
+  {
+    tint,
+    state = "normal",
+    outline = OUTLINE_COLOR,
+  }: SurfaceOptions & { outline?: number },
+) {
+  const { base, glow } = shading(hex, { tint, state });
+  const material = toonMaterial();
+
+  // Vertex: push outwards in screen space, and recover the pushed point's
+  // view-space position so the fragment knows its exact ray
+  const toClip = cameraProjectionMatrix.mul(modelViewMatrix);
+  const clip = toClip.mul(vec4(positionLocal, 1));
+  const expanded = vec4(
+    clip.xy.add(screenOffset(ATOM_OUTLINE_PX).mul(clip.w)),
+    clip.z,
+    clip.w,
+  );
+  material.vertexNode = expanded;
+  const unprojected = cameraProjectionMatrixInverse.mul(expanded);
+  const rayPoint = varying(unprojected.xyz.div(unprojected.w));
+
+  // Fragment: ray from the camera (view-space origin) against the sphere
+  const centre = modelViewMatrix.mul(vec4(0, 0, 0, 1)).xyz;
+  const radius = modelScale.x;
+  const direction = normalize(rayPoint);
+  const along = dot(direction, centre);
+  const discriminant = along
+    .mul(along)
+    .sub(dot(centre, centre))
+    .add(radius.mul(radius));
+  const hits = discriminant.greaterThanEqual(0);
+  const hit = direction.mul(along.sub(sqrt(max(discriminant, 0))));
+
+  material.normalNode = select(
+    hits,
+    hit.sub(centre).div(radius),
+    vec3(0, 0, 1),
+  );
+  // The ring is unlit: black base plus the outline colour as emission
+  material.colorNode = select(hits, base, color(BLACK)).toColor();
+  material.emissiveNode = select(hits, glow, color(outline)).toColor();
+  material.depthNode = viewZToPerspectiveDepth(
+    centre.z.add(radius),
+    cameraNear,
+    cameraFar,
+  );
+  return material;
+}
+
+/** Clip-space xy offset (before × w) moving a vertex `pixels` along its normal */
+function screenOffset(pixels: number) {
+  const toClip = cameraProjectionMatrix.mul(modelViewMatrix);
+  const direction = normalize(toClip.mul(vec4(normalLocal, 0)).xy);
+  return direction
+    .mul(vec2(pixels * 2, pixels * 2))
+    .mul(screenDPR)
+    .div(screenSize);
+}
+
+/**
+ * Inverted hull: the mesh's back faces pushed outwards along their normals
+ * in screen space, so the outline is the same thickness at any zoom.
+ */
+function outlineMaterial(hex: number, pixels: number) {
+  const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+  const toClip = cameraProjectionMatrix.mul(modelViewMatrix);
+  const clip = toClip.mul(vec4(positionLocal, 1));
+  // Pixels → clip space, undoing the perspective divide
+  material.vertexNode = vec4(
+    clip.xy.add(screenOffset(pixels).mul(clip.w)),
+    clip.z,
+    clip.w,
+  );
+  material.colorNode = color(hex);
+  return material;
+}
+
+/**
+ * Shared materials. Hovering or choosing swaps a mesh's material between
+ * cached variants rather than cloning per mesh.
  */
 export class Materials {
-  private atoms = new Map<ElementSymbol, THREE.Material>();
-  private atomHighlights = new Map<ElementSymbol, THREE.Material>();
-  readonly bond = baseMaterial(BOND_COLOR);
-  readonly bondHighlight = highlightMaterial(BOND_COLOR);
-  readonly removalBond = tintedMaterial(BOND_COLOR, REMOVAL_COLOR, "normal");
-  private variants = new Map<string, THREE.Material>();
+  private cache = new Map<string, THREE.Material>();
 
-  atom(element: ElementSymbol): THREE.Material {
-    return cached(this.atoms, element, () =>
-      baseMaterial(ELEMENTS[element].color),
+  atom(element: ElementSymbol) {
+    return this.get(`atom:${element}`, () =>
+      atomSurface(ELEMENTS[element].color, {}),
     );
   }
 
-  atomHighlight(element: ElementSymbol): THREE.Material {
-    return cached(this.atomHighlights, element, () =>
-      highlightMaterial(ELEMENTS[element].color),
+  atomHighlight(element: ElementSymbol) {
+    return this.get(`atom-highlight:${element}`, () =>
+      atomSurface(ELEMENTS[element].color, {
+        state: "highlight",
+        outline: HIGHLIGHT_OUTLINE_COLOR,
+      }),
+    );
+  }
+
+  get bond() {
+    return this.get("bond", () => surface(BOND_COLOR));
+  }
+
+  get bondHighlight() {
+    return this.get("bond-highlight", () =>
+      surface(BOND_COLOR, { state: "highlight" }),
+    );
+  }
+
+  get removalBond() {
+    return this.get("removal-bond", () =>
+      surface(BOND_COLOR, { tint: REMOVAL_COLOR }),
     );
   }
 
   fragmentAtom(element: ElementSymbol, fragment: number, state: FragmentState) {
-    return cached(this.variants, `atom:${element}:${fragment}:${state}`, () =>
-      tintedMaterial(ELEMENTS[element].color, fragmentColor(fragment), state),
+    return this.get(`atom:${element}:${fragment}:${state}`, () =>
+      atomSurface(ELEMENTS[element].color, {
+        tint: fragmentColor(fragment),
+        state,
+        outline: state === "active" ? fragmentColor(fragment) : OUTLINE_COLOR,
+      }),
     );
   }
 
   fragmentBond(fragment: number, state: FragmentState) {
-    return cached(this.variants, `bond:${fragment}:${state}`, () =>
-      tintedMaterial(BOND_COLOR, fragmentColor(fragment), state),
+    return this.get(`bond:${fragment}:${state}`, () =>
+      surface(BOND_COLOR, { tint: fragmentColor(fragment), state }),
     );
   }
 
   removalAtom(element: ElementSymbol) {
-    return cached(this.variants, `removal:${element}`, () =>
-      tintedMaterial(ELEMENTS[element].color, REMOVAL_COLOR, "normal"),
+    return this.get(`removal:${element}`, () =>
+      atomSurface(ELEMENTS[element].color, { tint: REMOVAL_COLOR }),
+    );
+  }
+
+  /** Inverted-hull outline for bond strands (atoms draw their own) */
+  bondOutline(state: OutlineState = "normal") {
+    const hex =
+      state === "normal"
+        ? OUTLINE_COLOR
+        : state === "highlight"
+          ? HIGHLIGHT_OUTLINE_COLOR
+          : state.tint;
+    return this.get(`outline:${hex}`, () =>
+      outlineMaterial(hex, BOND_OUTLINE_PX),
     );
   }
 
   dispose() {
-    for (const material of [
-      ...this.atoms.values(),
-      ...this.atomHighlights.values(),
-      ...this.variants.values(),
-      this.bond,
-      this.bondHighlight,
-      this.removalBond,
-    ]) {
+    for (const material of this.cache.values()) {
       material.dispose();
     }
+    this.cache.clear();
+  }
+
+  private get(key: string, create: () => THREE.Material): THREE.Material {
+    let material = this.cache.get(key);
+    if (!material) {
+      this.cache.set(key, (material = create()));
+    }
+    return material;
   }
 }
 
-const fragmentColor = (index: number) =>
+export const fragmentColor = (index: number) =>
   FRAGMENT_COLORS[index % FRAGMENT_COLORS.length]!;
-
-function cached<K, V>(map: Map<K, V>, key: K, create: () => V): V {
-  let value = map.get(key);
-  if (!value) {
-    map.set(key, (value = create()));
-  }
-  return value;
-}

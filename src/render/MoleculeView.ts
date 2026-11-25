@@ -16,7 +16,13 @@ import {
   type PickTarget,
 } from "../core/selection";
 import { bondCylinders } from "./bondGeometry";
-import { displayRadius, Materials, type FragmentState } from "./materials";
+import {
+  displayRadius,
+  fragmentColor,
+  Materials,
+  type FragmentState,
+  type OutlineState,
+} from "./materials";
 
 const MOVE_DURATION = 0.45;
 const POP_DURATION = 0.35;
@@ -273,6 +279,7 @@ export default class MoleculeView {
     const strands = Array.from({ length: bond.order }, () => {
       const mesh = new THREE.Mesh(cylinder, this.materials.bond);
       mesh.userData.target = { kind: "bond", id: bond.id } satisfies PickTarget;
+      this.addOutline(mesh);
       group.add(mesh);
       return mesh;
     });
@@ -283,6 +290,25 @@ export default class MoleculeView {
   private removeBond(visual: BondVisual) {
     this.group.remove(visual.group);
     this.bonds.delete(visual.bond.id);
+  }
+
+  /**
+   * Gives a bond strand its outline: a child sharing the geometry, so it
+   * follows every move and scale. (Atoms draw their own; see materials.)
+   */
+  private addOutline(mesh: THREE.Mesh) {
+    const outline = new THREE.Mesh(mesh.geometry, this.materials.bondOutline());
+    outline.userData.outline = true;
+    // Never picked: only the mesh itself is in the pickable list
+    outline.raycast = () => {};
+    mesh.add(outline);
+  }
+
+  private paintOutline(mesh: THREE.Mesh, state: OutlineState) {
+    const outline = outlineOf(mesh);
+    if (outline) {
+      outline.material = this.materials.bondOutline(state);
+    }
   }
 
   /** Where a new atom should appear from: a bonded atom that already exists */
@@ -344,6 +370,7 @@ export default class MoleculeView {
       const { element } = visual;
       const fragment = fragmentOf.get(id);
 
+      // Atom materials include their own outline colour
       if (!preview) {
         visual.mesh.material = lit({ kind: "atom", id })
           ? materials.atomHighlight(element)
@@ -365,20 +392,31 @@ export default class MoleculeView {
       const { a, b } = visual.bond;
       const fragment = fragmentOf.get(a);
       let material: THREE.Material;
+      let outline: OutlineState = "normal";
 
       if (!preview) {
-        material = lit({ kind: "bond", id })
-          ? materials.bondHighlight
-          : materials.bond;
+        const highlighted = lit({ kind: "bond", id });
+        material = highlighted ? materials.bondHighlight : materials.bond;
+        outline = highlighted ? "highlight" : "normal";
       } else if (fragment !== undefined && fragment === fragmentOf.get(b)) {
         material = materials.fragmentBond(fragment, fragmentState(fragment));
+        if (fragmentState(fragment) === "active") {
+          outline = { tint: fragmentColor(fragment) };
+        }
       } else {
         material = materials.removalBond;
       }
 
       for (const strand of visual.strands) {
         strand.material = material;
+        this.paintOutline(strand, outline);
       }
     }
   }
+}
+
+function outlineOf(mesh: THREE.Mesh): THREE.Mesh | undefined {
+  return mesh.children.find(
+    (child): child is THREE.Mesh => child.userData.outline === true,
+  );
 }

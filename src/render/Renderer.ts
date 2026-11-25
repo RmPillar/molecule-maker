@@ -1,8 +1,6 @@
 import * as THREE from "three/webgpu";
 import Experience from "./Experience";
 
-export const CLEAR_COLOR = 0x18181b;
-
 export default class Renderer {
   private experience = new Experience();
   readonly instance: THREE.WebGPURenderer;
@@ -14,10 +12,13 @@ export default class Renderer {
     this.instance = new THREE.WebGPURenderer({ canvas, antialias: true });
     this.instance.setSize(sizes.width, sizes.height);
     this.instance.setPixelRatio(sizes.pixelRatio);
-    this.instance.setClearColor(CLEAR_COLOR);
 
     // Must be attached before init so the Inspector UI mounts
     debug.setRenderer(this.instance);
+  }
+
+  setBackground(hex: number) {
+    this.instance.setClearColor(hex);
   }
 
   async init() {

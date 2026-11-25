@@ -26,4 +26,13 @@ describe("display store", () => {
 
     expect(display.status).toBe("ready");
   });
+
+  it("counts fit requests so watchers can react to each one", () => {
+    const display = useDisplayStore();
+
+    display.requestFit();
+    display.requestFit();
+
+    expect(display.fitRequests).toBe(2);
+  });
 });

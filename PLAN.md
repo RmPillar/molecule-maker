@@ -261,4 +261,17 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
   app opens on the last session, or on the start screen (element grid + library) when there is
   none. Files are validated strictly (format, version, ids, elements, bond orders, valence,
   connectivity) and errors are explained in a toast. Shortcuts: ⌘/Ctrl+S save, ⌘/Ctrl+O open.
+- **Visual style (phase 9):** flat cel shading (`MeshToonNodeMaterial`, two tones) on a light
+  background with thick dark outlines (constant 3.5 px on atoms, 2.25 px on bonds, at any zoom).
+  Atoms draw their own outline: the sphere is enlarged on screen and each fragment ray-casts the
+  true sphere for an exact round silhouette and normal; misses form the ring. For depth, each atom
+  (ring included) is a flat disc at the sphere's front-most point, so bonds tuck cleanly under the
+  atom instead of poking out through its curved front, unless they point well towards the
+  viewer. (An inverted hull sat at the back of the atom and was cut by sideways bonds.) Bond strands use an inverted-hull outline.
+  Hover/selection turns outlines blue; the active piece when choosing a side gets its tint. A
+  glossy alternative was tried as a toggle and removed.
+- **Framing (phase 9):** the camera's view offset centres the molecule in the area the top bar
+  and info panel leave free (the panel counts as a left or bottom inset, whichever hides less),
+  fits use that area, and the camera zooms out when the panel grows. "Fit to view" (button or
+  F) refits and undoes panning.
 - **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).

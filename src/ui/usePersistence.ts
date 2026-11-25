@@ -10,15 +10,18 @@ import { useMoleculeStore } from "../stores/molecule";
 
 const AUTOSAVE_DELAY_MS = 300;
 
-/** Restores the last session; returns false if there was nothing to restore */
-export function restoreSession(): boolean {
+/**
+ * Restores display preferences and, unless `molecule` is false, the last
+ * molecule. Returns whether a molecule was restored.
+ */
+export function restoreSession({ molecule = true } = {}): boolean {
   const display = useDisplayStore();
   const { displayMode } = readPrefs();
   if (displayMode) {
     display.setMode(displayMode);
   }
 
-  const saved = readAutosave();
+  const saved = molecule ? readAutosave() : null;
   if (saved) {
     useMoleculeStore().reset(saved);
   }

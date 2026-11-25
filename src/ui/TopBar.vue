@@ -34,9 +34,11 @@ const mod = isMac ? "⌘" : "Ctrl+";
 
 <template>
   <header
-    class="flex items-center gap-4 border-b border-white/10 bg-zinc-900/70 px-4 py-2 text-zinc-100 backdrop-blur"
+    class="flex items-center gap-4 overflow-x-auto border-b border-white/10 bg-zinc-900/70 px-4 py-2 whitespace-nowrap text-zinc-100 backdrop-blur"
   >
-    <h1 class="text-base font-semibold tracking-tight">Molecule Maker</h1>
+    <h1 class="hidden text-base font-semibold tracking-tight sm:block">
+      Molecule Maker
+    </h1>
 
     <nav class="flex items-center gap-1" aria-label="File">
       <button
@@ -139,6 +141,30 @@ const mod = isMac ? "⌘" : "Ctrl+";
             : "Couldn't calculate a realistic shape"
         }}
       </span>
+      <button
+        type="button"
+        class="rounded-lg p-2 text-zinc-300 transition enabled:hover:bg-white/10 enabled:hover:text-zinc-100 disabled:opacity-30"
+        :disabled="molecule.isEmpty"
+        title="Fit the molecule to the view (F)"
+        aria-label="Fit to view"
+        @click="display.requestFit()"
+      >
+        <svg
+          viewBox="0 0 20 20"
+          class="h-4 w-4"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M13 3h2.5A1.5 1.5 0 0 1 17 4.5V7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13M7 17H4.5A1.5 1.5 0 0 1 3 15.5V13"
+          />
+          <circle cx="10" cy="10" r="2.5" />
+        </svg>
+      </button>
       <div
         class="flex rounded-lg bg-white/5 p-0.5 ring-1 ring-white/10"
         role="radiogroup"

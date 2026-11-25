@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  useTemplateRef,
+  watch,
+} from "vue";
+import { insetsFor } from "./render/framing";
 import { demoFromUrl } from "./dev/demos";
 import Experience from "./render/Experience";
 import { useInteractionStore } from "./stores/interaction";
@@ -16,6 +23,7 @@ import InfoPanel from "./ui/InfoPanel.vue";
 import PopTransition from "./ui/PopTransition.vue";
 import TopBar from "./ui/TopBar.vue";
 import { connectScene } from "./ui/useSceneSync";
+import { useElementRect } from "./ui/useElementRect";
 import { restoreSession, usePersistence } from "./ui/usePersistence";
 import { useShortcuts } from "./ui/useShortcuts";
 
@@ -28,6 +36,23 @@ let disconnect: (() => void) | null = null;
 const library = useLibraryStore();
 
 useShortcuts();
+
+// Frame the molecule in the space the top bar and info panel leave free
+const topBar = useTemplateRef<InstanceType<typeof TopBar>>("topBar");
+const infoPanel = useTemplateRef<InstanceType<typeof InfoPanel>>("infoPanel");
+const topBarRect = useElementRect(
+  computed(() => topBar.value?.$el as HTMLElement | undefined),
+);
+const panelRect = useElementRect(
+  computed(() => infoPanel.value?.$el as HTMLElement | undefined),
+);
+const insets = () =>
+  insetsFor(
+    { width: window.innerWidth, height: window.innerHeight },
+    topBarRect.value,
+    panelRect.value,
+  );
+watch([topBarRect, panelRect], () => experience?.world.setInsets(insets()));
 usePersistence();
 
 onMounted(() => {
@@ -37,12 +62,12 @@ onMounted(() => {
   experience = new Experience(canvas.value);
   // A ?demo=… URL (development only) wins over the last session
   const demo = import.meta.env.DEV ? demoFromUrl() : undefined;
+  restoreSession({ molecule: !demo });
   if (demo) {
     molecule.reset(demo);
-  } else {
-    restoreSession();
   }
 
+  experience.world.setInsets(insets(), { animate: false });
   disconnect = connectScene(experience.world);
 
   void experience.start();
@@ -57,7 +82,7 @@ onBeforeUnmount(() => {
 
 <template>
   <canvas ref="canvas" class="fixed inset-0 h-full w-full" />
-  <TopBar class="fixed inset-x-0 top-0 z-20" />
+  <TopBar ref="topBar" class="fixed inset-x-0 top-0 z-20" />
 
   <PopTransition>
     <FloatingPanel
@@ -99,6 +124,6 @@ onBeforeUnmount(() => {
   <ToastHost />
 
   <PopTransition>
-    <InfoPanel v-if="!molecule.isEmpty" />
+    <InfoPanel v-if="!molecule.isEmpty" ref="infoPanel" />
   </PopTransition>
 </template>
