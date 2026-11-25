@@ -35,4 +35,12 @@ describe("display store", () => {
 
     expect(display.fitRequests).toBe(2);
   });
+
+  it("shows the info panel's details by default", () => {
+    const display = useDisplayStore();
+
+    expect(display.infoOpen).toBe(true);
+    display.setInfoOpen(false);
+    expect(display.infoOpen).toBe(false);
+  });
 });

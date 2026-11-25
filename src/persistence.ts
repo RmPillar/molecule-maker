@@ -11,6 +11,7 @@ const PREFS_KEY = "molecule-maker:prefs";
 
 export interface Prefs {
   displayMode?: DisplayMode;
+  infoOpen?: boolean;
 }
 
 export function readAutosave(storage = safeLocalStorage()): Molecule | null {
@@ -47,6 +48,9 @@ export function readPrefs(storage = safeLocalStorage()): Prefs {
     const prefs: Prefs = {};
     if (stored.displayMode === "simple" || stored.displayMode === "realistic") {
       prefs.displayMode = stored.displayMode;
+    }
+    if (typeof stored.infoOpen === "boolean") {
+      prefs.infoOpen = stored.infoOpen;
     }
     return prefs;
   } catch {

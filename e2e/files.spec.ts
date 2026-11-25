@@ -12,11 +12,16 @@ test("starts from the library and survives a reload", async ({ page }) => {
   await expect(page.getByTestId("molecule-name")).toHaveText("ethanol");
   await expect(page.getByTestId("formula")).toHaveText("C2H6O");
 
-  // Autosave restores it after a refresh
+  // Autosave restores it after a refresh, without the start screen flashing up
   await page.waitForTimeout(500);
-  await page.reload();
+  await page.reload({ waitUntil: "commit" });
+  let startScreenShown = false;
+  for (let i = 0; i < 30; i++) {
+    startScreenShown ||= (await page.getByTestId("start-screen").count()) > 0;
+    await page.waitForTimeout(20);
+  }
+  expect(startScreenShown).toBe(false);
   await expect(page.getByTestId("molecule-name")).toHaveText("ethanol");
-  await expect(page.getByTestId("start-screen")).toBeHidden();
 });
 
 test("the library dialog replaces the molecule, and undo brings it back", async ({

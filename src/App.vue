@@ -35,6 +35,14 @@ let disconnect: (() => void) | null = null;
 
 const library = useLibraryStore();
 
+// Restore before the first render, so the start screen never flashes up
+// ahead of a saved molecule. A ?demo=… URL (development only) wins.
+const demo = import.meta.env.DEV ? demoFromUrl() : undefined;
+restoreSession({ molecule: !demo });
+if (demo) {
+  molecule.reset(demo);
+}
+
 useShortcuts();
 
 // Frame the molecule in the space the top bar and info panel leave free
@@ -52,7 +60,13 @@ const insets = () =>
     topBarRect.value,
     panelRect.value,
   );
-watch([topBarRect, panelRect], () => experience?.world.setInsets(insets()));
+// Slide the view when the panel changes size, but not when it first appears
+// with a molecule: that molecule should start in its final place
+watch([topBarRect, panelRect], (_, [, previousPanel]) =>
+  experience?.world.setInsets(insets(), {
+    animate: previousPanel !== null && panelRect.value !== null,
+  }),
+);
 usePersistence();
 
 onMounted(() => {
@@ -60,13 +74,6 @@ onMounted(() => {
     return;
   }
   experience = new Experience(canvas.value);
-  // A ?demo=… URL (development only) wins over the last session
-  const demo = import.meta.env.DEV ? demoFromUrl() : undefined;
-  restoreSession({ molecule: !demo });
-  if (demo) {
-    molecule.reset(demo);
-  }
-
   experience.world.setInsets(insets(), { animate: false });
   disconnect = connectScene(experience.world);
 

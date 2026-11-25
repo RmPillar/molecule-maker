@@ -61,27 +61,15 @@ describe("insetsFor", () => {
     });
   });
 
-  it("treats a short panel as covering the bottom", () => {
-    // 412 × 800 hidden on the left vs 252 × 1200 along the bottom
-    expect(
-      insetsFor(viewport, { bottom: 48 }, { top: 560, right: 400 }),
-    ).toEqual({
-      top: 48,
-      right: 0,
-      bottom: 252,
-      left: 0,
-    });
-  });
-
-  it("treats a tall panel as covering the left", () => {
-    expect(
-      insetsFor(viewport, { bottom: 48 }, { top: 100, right: 400 }),
-    ).toEqual({
-      top: 48,
-      right: 0,
-      bottom: 0,
-      left: 412,
-    });
+  it("puts the panel beside the molecule on wide screens, whatever its height", () => {
+    for (const top of [100, 560]) {
+      expect(insetsFor(viewport, { bottom: 48 }, { top, right: 400 })).toEqual({
+        top: 48,
+        right: 0,
+        bottom: 0,
+        left: 412,
+      });
+    }
   });
 
   it("treats the panel as a bottom sheet on narrow screens", () => {

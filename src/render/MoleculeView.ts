@@ -21,6 +21,7 @@ import {
   fragmentColor,
   Materials,
   type FragmentState,
+  type HighlightState,
   type OutlineState,
 } from "./materials";
 
@@ -34,13 +35,18 @@ interface AtomVisual {
   readonly position: { x: number; y: number; z: number };
   /** 0 → 1 while popping in, 1 → 0 while being removed */
   readonly grow: { value: number };
+  /** Hover/selection amount read by the shader; tweened by GSAP */
+  readonly highlight: HighlightState;
 }
 
 interface BondVisual {
   readonly bond: Bond;
   readonly group: THREE.Group;
   readonly strands: THREE.Mesh[];
+  readonly highlight: HighlightState;
 }
+
+const HIGHLIGHT_FADE = 0.18;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const sphere = new THREE.SphereGeometry(1, 40, 24);
@@ -86,6 +92,9 @@ export default class MoleculeView {
         this.retire(visual, animate);
       }
     }
+    // Only atoms already on screen can be grown out of; otherwise a newly
+    // loaded molecule would fly out from one atom in a chain
+    const onScreen = new Set(this.atoms.keys());
 
     for (const atom of molecule.atoms) {
       const target = layout.get(atom.id)!;
@@ -106,7 +115,9 @@ export default class MoleculeView {
 
       // New atoms grow out of an atom they're bonded to, so they appear to
       // "click on" like a Molymod piece
-      const origin = animate ? this.spawnPoint(molecule, atom.id) : undefined;
+      const origin = animate
+        ? this.spawnPoint(molecule, atom.id, onScreen)
+        : undefined;
       const visual = this.createAtom(atom.id, atom.element, origin ?? target);
       this.atoms.set(atom.id, visual);
 
@@ -225,7 +236,10 @@ export default class MoleculeView {
 
   dispose() {
     for (const visual of this.atoms.values()) {
-      gsap.killTweensOf([visual.position, visual.grow]);
+      gsap.killTweensOf([visual.position, visual.grow, visual.highlight]);
+    }
+    for (const visual of this.bonds.values()) {
+      gsap.killTweensOf(visual.highlight);
     }
     this.group.clear();
     this.atoms.clear();
@@ -237,7 +251,9 @@ export default class MoleculeView {
 
   private createAtom(id: AtomId, element: ElementSymbol, at: Vec3): AtomVisual {
     const mesh = new THREE.Mesh(sphere, this.materials.atom(element));
+    const highlight: HighlightState = { value: 0 };
     mesh.userData.target = { kind: "atom", id } satisfies PickTarget;
+    mesh.userData.highlight = highlight;
     this.group.add(mesh);
 
     const visual: AtomVisual = {
@@ -245,6 +261,7 @@ export default class MoleculeView {
       element,
       position: { x: at.x, y: at.y, z: at.z },
       grow: { value: 0 },
+      highlight,
     };
     this.applyAtom(visual);
     return visual;
@@ -256,7 +273,7 @@ export default class MoleculeView {
   }
 
   private retire(visual: AtomVisual, animate: boolean) {
-    gsap.killTweensOf([visual.position, visual.grow]);
+    gsap.killTweensOf([visual.position, visual.grow, visual.highlight]);
     visual.mesh.userData.target = undefined;
 
     if (!animate) {
@@ -276,18 +293,22 @@ export default class MoleculeView {
 
   private createBond(bond: Bond): BondVisual {
     const group = new THREE.Group();
+    // Shared by every strand and its outline, so the whole bond fades together
+    const highlight: HighlightState = { value: 0 };
     const strands = Array.from({ length: bond.order }, () => {
       const mesh = new THREE.Mesh(cylinder, this.materials.bond);
       mesh.userData.target = { kind: "bond", id: bond.id } satisfies PickTarget;
+      mesh.userData.highlight = highlight;
       this.addOutline(mesh);
       group.add(mesh);
       return mesh;
     });
     this.group.add(group);
-    return { bond, group, strands };
+    return { bond, group, strands, highlight };
   }
 
   private removeBond(visual: BondVisual) {
+    gsap.killTweensOf(visual.highlight);
     this.group.remove(visual.group);
     this.bonds.delete(visual.bond.id);
   }
@@ -299,6 +320,7 @@ export default class MoleculeView {
   private addOutline(mesh: THREE.Mesh) {
     const outline = new THREE.Mesh(mesh.geometry, this.materials.bondOutline());
     outline.userData.outline = true;
+    outline.userData.highlight = mesh.userData.highlight;
     // Never picked: only the mesh itself is in the pickable list
     outline.raycast = () => {};
     mesh.add(outline);
@@ -311,10 +333,16 @@ export default class MoleculeView {
     }
   }
 
-  /** Where a new atom should appear from: a bonded atom that already exists */
-  private spawnPoint(molecule: Molecule, id: AtomId): Vec3 | undefined {
+  /** Where a new atom should appear from: a bonded atom already on screen */
+  private spawnPoint(
+    molecule: Molecule,
+    id: AtomId,
+    onScreen: ReadonlySet<AtomId>,
+  ): Vec3 | undefined {
     for (const neighbour of neighbours(molecule, id)) {
-      const visual = this.atoms.get(neighbour);
+      const visual = onScreen.has(neighbour)
+        ? this.atoms.get(neighbour)
+        : undefined;
       if (visual) {
         return { ...visual.position };
       }
@@ -370,11 +398,11 @@ export default class MoleculeView {
       const { element } = visual;
       const fragment = fragmentOf.get(id);
 
-      // Atom materials include their own outline colour
+      // Hover and selection fade in; choosing a side swaps materials
+      fadeHighlight(visual.highlight, !preview && lit({ kind: "atom", id }));
+
       if (!preview) {
-        visual.mesh.material = lit({ kind: "atom", id })
-          ? materials.atomHighlight(element)
-          : materials.atom(element);
+        visual.mesh.material = materials.atom(element);
       } else if (fragment !== undefined) {
         visual.mesh.material = materials.fragmentAtom(
           element,
@@ -394,10 +422,10 @@ export default class MoleculeView {
       let material: THREE.Material;
       let outline: OutlineState = "normal";
 
+      fadeHighlight(visual.highlight, !preview && lit({ kind: "bond", id }));
+
       if (!preview) {
-        const highlighted = lit({ kind: "bond", id });
-        material = highlighted ? materials.bondHighlight : materials.bond;
-        outline = highlighted ? "highlight" : "normal";
+        material = materials.bond;
       } else if (fragment !== undefined && fragment === fragmentOf.get(b)) {
         material = materials.fragmentBond(fragment, fragmentState(fragment));
         if (fragmentState(fragment) === "active") {
@@ -413,6 +441,20 @@ export default class MoleculeView {
       }
     }
   }
+}
+
+/** Tweens a highlight towards on or off, unless it's already heading there */
+function fadeHighlight(state: HighlightState, on: boolean) {
+  const target = on ? 1 : 0;
+  if (gsap.getTweensOf(state).length === 0 && state.value === target) {
+    return;
+  }
+  gsap.to(state, {
+    value: target,
+    duration: HIGHLIGHT_FADE,
+    ease: "power2.out",
+    overwrite: true,
+  });
 }
 
 function outlineOf(mesh: THREE.Mesh): THREE.Mesh | undefined {

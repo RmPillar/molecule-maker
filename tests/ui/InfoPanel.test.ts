@@ -70,17 +70,35 @@ describe("InfoPanel", () => {
     );
   });
 
-  it("expands and collapses a long description", async () => {
+  it("shows the whole description in a scrolling details area", () => {
     useLookupStore().state = { status: "found", compound };
     const wrapper = mount(InfoPanel);
-    const description = () =>
-      wrapper.get('[data-testid="compound-description"]');
 
-    expect(description().classes()).toContain("line-clamp-4");
-    await wrapper
-      .findAll("button")
-      .find((b) => b.text() === "Show more")!
-      .trigger("click");
-    expect(description().classes()).not.toContain("line-clamp-4");
+    expect(
+      wrapper.get('[data-testid="compound-description"]').classes(),
+    ).not.toContain("line-clamp-4");
+    expect(wrapper.findAll("button").map((b) => b.text())).not.toContain(
+      "Show more",
+    );
+    expect(wrapper.get("#info-details").classes()).toContain("overflow-y-auto");
+  });
+
+  it("toggles its details with an accessible button", async () => {
+    const wrapper = mount(InfoPanel);
+    const toggle = wrapper.get('[data-testid="info-toggle"]');
+
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect(toggle.attributes("aria-controls")).toBe("info-details");
+    expect(wrapper.find("#info-details").exists()).toBe(true);
+
+    await toggle.trigger("click");
+
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(toggle.attributes("aria-label")).toBe("Show details");
+    // Name, formula and mass stay outside the collapsible details
+    expect(wrapper.get('[data-testid="molecule-name"]').text()).toBe("methane");
+    expect(
+      wrapper.get("#info-details").find('[data-testid="formula"]').exists(),
+    ).toBe(false);
   });
 });

@@ -6,10 +6,12 @@ import {
   cameraProjectionMatrixInverse,
   color,
   dot,
+  float,
   max,
   modelScale,
   select,
   sqrt,
+  uniform,
   varying,
   vec3,
   viewZToPerspectiveDepth,
@@ -52,9 +54,20 @@ export const FRAGMENT_COLORS = [0x22c55e, 0xf59e0b, 0xa855f7, 0x06b6d4];
 /** How a piece looks while the user chooses which one to keep */
 export type FragmentState = "normal" | "active" | "dimmed";
 
-export type OutlineState = "normal" | "highlight" | { tint: number };
+export type OutlineState = "normal" | { tint: number };
 
 const pulse = (base: number) => sin(time.mul(6)).mul(0.1).add(base);
+
+/** How highlighted (hovered or selected) a mesh is, 0–1; tweened per object */
+export interface HighlightState {
+  value: number;
+}
+
+// One uniform shared by every material, set from the object being drawn
+const highlightAmount = uniform(0).onObjectUpdate(
+  ({ object }) =>
+    (object?.userData.highlight as HighlightState | undefined)?.value ?? 0,
+);
 
 // Two tones: a lit side and a shadow side, with a hard edge between them
 const toonGradient = (() => {
@@ -74,27 +87,45 @@ const toonGradient = (() => {
 interface SurfaceOptions {
   /** Wash the colour towards this tint (choosing a piece, removal) */
   tint?: number;
-  state?: FragmentState | "highlight";
+  state?: FragmentState;
+  /** Fades in a blue glow by the object's highlight amount */
+  highlightable?: boolean;
 }
 
 const BLACK = 0x000000;
 
 /** Base colour and glow for a surface in a given state */
-function shading(hex: number, { tint, state = "normal" }: SurfaceOptions) {
+function shading(
+  hex: number,
+  { tint, state = "normal", highlightable = false }: SurfaceOptions,
+) {
   const washed = mix(
     color(hex),
     color(tint ?? hex),
     tint === undefined ? 0 : 0.55,
   );
-  const lit = state === "highlight" || state === "active";
+  // Built the same way in every state (scaled by 0 or 1) so the node graph
+  // keeps one shape
+  const activeGlow = color(tint ?? HIGHLIGHT_COLOR)
+    .mul(pulse(0.3))
+    .mul(float(state === "active" ? 1 : 0));
+  const hoverGlow = color(HIGHLIGHT_COLOR)
+    .mul(pulse(0.3))
+    .mul(highlightAmount.mul(float(highlightable ? 1 : 0)));
   return {
     // Unchosen pieces fade towards the background
     base: state === "dimmed" ? mix(washed, color(BACKGROUND), 0.65) : washed,
-    glow: color(lit ? (tint ?? HIGHLIGHT_COLOR) : BLACK).mul(
-      lit ? pulse(0.3) : 0,
-    ),
+    glow: activeGlow.add(hoverGlow),
   };
 }
+
+/** An outline colour that fades to blue by the object's highlight amount */
+const outlineColour = (hex: number, highlightable: boolean) =>
+  mix(
+    color(hex),
+    color(HIGHLIGHT_OUTLINE_COLOR),
+    highlightAmount.mul(float(highlightable ? 1 : 0)),
+  );
 
 const toonMaterial = () =>
   new THREE.MeshToonNodeMaterial({ gradientMap: toonGradient });
@@ -124,10 +155,11 @@ function atomSurface(
   {
     tint,
     state = "normal",
+    highlightable = false,
     outline = OUTLINE_COLOR,
   }: SurfaceOptions & { outline?: number },
 ) {
-  const { base, glow } = shading(hex, { tint, state });
+  const { base, glow } = shading(hex, { tint, state, highlightable });
   const material = toonMaterial();
 
   // Vertex: push outwards in screen space, and recover the pushed point's
@@ -162,7 +194,11 @@ function atomSurface(
   );
   // The ring is unlit: black base plus the outline colour as emission
   material.colorNode = select(hits, base, color(BLACK)).toColor();
-  material.emissiveNode = select(hits, glow, color(outline)).toColor();
+  material.emissiveNode = select(
+    hits,
+    glow,
+    outlineColour(outline, highlightable),
+  ).toColor();
   material.depthNode = viewZToPerspectiveDepth(
     centre.z.add(radius),
     cameraNear,
@@ -185,7 +221,7 @@ function screenOffset(pixels: number) {
  * Inverted hull: the mesh's back faces pushed outwards along their normals
  * in screen space, so the outline is the same thickness at any zoom.
  */
-function outlineMaterial(hex: number, pixels: number) {
+function outlineMaterial(hex: number, pixels: number, highlightable: boolean) {
   const material = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
   const toClip = cameraProjectionMatrix.mul(modelViewMatrix);
   const clip = toClip.mul(vec4(positionLocal, 1));
@@ -195,40 +231,25 @@ function outlineMaterial(hex: number, pixels: number) {
     clip.z,
     clip.w,
   );
-  material.colorNode = color(hex);
+  material.colorNode = outlineColour(hex, highlightable);
   return material;
 }
 
 /**
- * Shared materials. Hovering or choosing swaps a mesh's material between
- * cached variants rather than cloning per mesh.
+ * Shared materials. Hover and selection fade via each object's highlight
+ * amount; choosing a side swaps between cached variants.
  */
 export class Materials {
   private cache = new Map<string, THREE.Material>();
 
   atom(element: ElementSymbol) {
     return this.get(`atom:${element}`, () =>
-      atomSurface(ELEMENTS[element].color, {}),
-    );
-  }
-
-  atomHighlight(element: ElementSymbol) {
-    return this.get(`atom-highlight:${element}`, () =>
-      atomSurface(ELEMENTS[element].color, {
-        state: "highlight",
-        outline: HIGHLIGHT_OUTLINE_COLOR,
-      }),
+      atomSurface(ELEMENTS[element].color, { highlightable: true }),
     );
   }
 
   get bond() {
-    return this.get("bond", () => surface(BOND_COLOR));
-  }
-
-  get bondHighlight() {
-    return this.get("bond-highlight", () =>
-      surface(BOND_COLOR, { state: "highlight" }),
-    );
+    return this.get("bond", () => surface(BOND_COLOR, { highlightable: true }));
   }
 
   get removalBond() {
@@ -261,14 +282,9 @@ export class Materials {
 
   /** Inverted-hull outline for bond strands (atoms draw their own) */
   bondOutline(state: OutlineState = "normal") {
-    const hex =
-      state === "normal"
-        ? OUTLINE_COLOR
-        : state === "highlight"
-          ? HIGHLIGHT_OUTLINE_COLOR
-          : state.tint;
+    const hex = state === "normal" ? OUTLINE_COLOR : state.tint;
     return this.get(`outline:${hex}`, () =>
-      outlineMaterial(hex, BOND_OUTLINE_PX),
+      outlineMaterial(hex, BOND_OUTLINE_PX, state === "normal"),
     );
   }
 

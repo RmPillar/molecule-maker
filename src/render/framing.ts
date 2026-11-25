@@ -51,8 +51,10 @@ export function fitDistance(
 }
 
 /**
- * Treats the info panel (bottom-left) as covering either the left edge or
- * the bottom edge, whichever hides less of the canvas.
+ * Treats the info panel (bottom-left) as covering the left edge when the
+ * screen is wide enough to sit the molecule beside it, otherwise the bottom.
+ * The choice depends on the panel's width only, not its height, so the
+ * framing doesn't flip when PubChem details make the panel taller.
  */
 export function insetsFor(
   viewport: { width: number; height: number },
@@ -64,9 +66,8 @@ export function insetsFor(
   if (!panel) {
     return { top, right: 0, bottom: 0, left: 0 };
   }
-  const left = panel.right + gap;
-  const bottom = viewport.height - panel.top + gap;
-  return left * viewport.height < bottom * viewport.width
-    ? { top, right: 0, bottom: 0, left }
-    : { top, right: 0, bottom, left: 0 };
+  const beside = viewport.width - panel.right >= viewport.width / 2;
+  return beside
+    ? { top, right: 0, bottom: 0, left: panel.right + gap }
+    : { top, right: 0, bottom: viewport.height - panel.top + gap, left: 0 };
 }

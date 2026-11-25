@@ -20,6 +20,7 @@ export default class World {
   readonly picking: Picking;
   /** Target positions of what's currently shown */
   layout: Layout = new Map();
+  private insetsKey = "";
 
   constructor() {
     this.experience.scene.add(this.view.group);
@@ -38,16 +39,24 @@ export default class World {
     layout: Layout,
     { animate = true, reframe = false, duration }: ShowOptions = {},
   ) {
+    // Coming from an empty view there's nothing to move the camera from
+    const fromEmpty = this.layout.size === 0;
     this.layout = layout;
     this.view.sync(molecule, layout, { animate, duration });
     this.experience.camera.fit(this.view.boundingRadius(layout), {
       zoomIn: reframe,
-      animate,
+      animate: animate && !fromEmpty,
     });
   }
 
   /** Frames the molecule clear of the UI, zooming out if it no longer fits */
   setInsets(insets: Insets, { animate = true } = {}) {
+    // The panel reports every frame while its height animates
+    const key = JSON.stringify(insets);
+    if (key === this.insetsKey) {
+      return;
+    }
+    this.insetsKey = key;
     const { camera } = this.experience;
     camera.setInsets(insets, { animate });
     camera.fit(this.view.boundingRadius(this.layout), { animate });

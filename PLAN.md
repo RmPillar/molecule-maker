@@ -271,7 +271,9 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
   Hover/selection turns outlines blue; the active piece when choosing a side gets its tint. A
   glossy alternative was tried as a toggle and removed.
 - **Framing (phase 9):** the camera's view offset centres the molecule in the area the top bar
-  and info panel leave free (the panel counts as a left or bottom inset, whichever hides less),
+  and info panel leave free (the panel counts as a left inset on wide screens and a bottom inset
+  on narrow ones, decided by width only so the framing doesn't shift when PubChem details make the
+  panel taller; its first appearance applies instantly so a loaded molecule starts in place),
   fits use that area, and the camera zooms out when the panel grows. "Fit to view" (button or
   F) refits and undoes panning.
 - **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).

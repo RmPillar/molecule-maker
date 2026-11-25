@@ -33,6 +33,12 @@ test("shows PubChem details for a known compound", async ({ page }) => {
   await expect(
     lookup.getByRole("link", { name: /View on PubChem/ }),
   ).toHaveAttribute("href", "https://pubchem.ncbi.nlm.nih.gov/compound/702");
+
+  // The panel grows (animated) to fit the details, without clipping them
+  const panel = page.getByTestId("info-panel");
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeLessThanOrEqual(1);
 });
 
 test("uses PubChem's name when the local namer can't name it", async ({

@@ -79,4 +79,20 @@ describe("prefs", () => {
     );
     expect(readPrefs(storage)).toEqual({});
   });
+
+  it("remembers whether the info panel is open", () => {
+    const storage = memoryStorage();
+
+    writePrefs({ displayMode: "simple", infoOpen: false }, storage);
+    expect(readPrefs(storage)).toEqual({
+      displayMode: "simple",
+      infoOpen: false,
+    });
+
+    storage.setItem(
+      "molecule-maker:prefs",
+      JSON.stringify({ infoOpen: "nope" }),
+    );
+    expect(readPrefs(storage)).toEqual({});
+  });
 });

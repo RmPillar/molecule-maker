@@ -72,3 +72,37 @@ test("dragging to orbit doesn't count as a click", async ({ page }) => {
 
   expect(await page.evaluate(() => window.selections!)).toEqual([]);
 });
+
+test("hover highlights fade in and out rather than switching", async ({
+  page,
+}) => {
+  await load(page);
+  const atom = await screenPosition(page, 2);
+  const highlight = () =>
+    page.evaluate(
+      () =>
+        (
+          window.experience!.world.view.pickables()[1]!.userData.highlight as {
+            value: number;
+          }
+        ).value,
+    );
+  const materialId = () =>
+    page.evaluate(
+      () =>
+        (
+          window.experience!.world.view.pickables()[1] as unknown as {
+            material: { id: number };
+          }
+        ).material.id,
+    );
+  const before = await materialId();
+
+  await page.mouse.move(atom.x, atom.y);
+  await expect.poll(highlight).toBe(1);
+  // Same material throughout: the shader fades by the highlight amount
+  expect(await materialId()).toBe(before);
+
+  await page.mouse.move(5, 300);
+  await expect.poll(highlight).toBe(0);
+});
