@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { createMolecule } from "../../src/core/molecule";
 import { useMoleculeStore } from "../../src/stores/molecule";
 
 describe("molecule store", () => {
@@ -79,5 +80,16 @@ describe("molecule store", () => {
 
     store.undo();
     expect(store.molecule.atoms).toHaveLength(7);
+  });
+
+  it("resets to a molecule with a fresh history", () => {
+    const store = useMoleculeStore();
+    store.start("C");
+    store.addAtom(1, "O");
+
+    store.reset(createMolecule("N"));
+
+    expect(store.molecule.atoms).toEqual([{ id: 1, element: "N" }]);
+    expect(store.canUndo).toBe(false);
   });
 });

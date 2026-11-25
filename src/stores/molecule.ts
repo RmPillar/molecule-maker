@@ -34,6 +34,11 @@ export const useMoleculeStore = defineStore("molecule", () => {
     commit(createMolecule(element));
   }
 
+  /** Replaces the molecule and starts a fresh history (e.g. on app start) */
+  function reset(next: Molecule) {
+    state.value = history.createHistory(next);
+  }
+
   function clear() {
     commit(EMPTY_MOLECULE);
   }
@@ -86,6 +91,7 @@ export const useMoleculeStore = defineStore("molecule", () => {
     canUndo,
     canRedo,
     start,
+    reset,
     clear,
     addAtom,
     addRing,

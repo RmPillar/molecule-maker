@@ -1,43 +1,55 @@
-import * as THREE from "three/webgpu";
-import {
-  color,
-  float,
-  normalView,
-  positionViewDirection,
-  dot,
-  pow,
-} from "three/tsl";
+import { layoutSimple } from "../core/layout/simple";
+import type { AtomId, Molecule } from "../core/molecule";
 import Experience from "./Experience";
+import MoleculeView from "./MoleculeView";
+import Picking from "./Picking";
 
-// Phase 1 placeholder: a single carbon-coloured atom to prove the
-// WebGPU + TSL pipeline. Replaced by MoleculeView in phase 3.
 export default class World {
   private experience = new Experience();
-  private mesh: THREE.Mesh<
-    THREE.SphereGeometry,
-    THREE.MeshStandardNodeMaterial
-  >;
+  readonly view = new MoleculeView();
+  readonly picking: Picking;
 
   constructor() {
-    const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.35 });
-    material.colorNode = color(0x2a2a2e);
+    this.experience.scene.add(this.view.group);
 
-    // Fresnel rim so a near-black sphere still reads against a dark background
-    const fresnel = pow(
-      float(1).sub(dot(normalView, positionViewDirection).abs()),
-      3,
-    );
-    material.emissiveNode = color(0x6b7280).mul(fresnel);
-
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, 48, 32), material);
-    this.experience.scene.add(this.mesh);
+    this.picking = new Picking(this.view);
+    this.picking.on("hover", (target) => this.view.setHovered(target));
   }
 
-  update() {}
+  /**
+   * Shows a molecule. `reframe` fits the camera to it (zooming in if needed);
+   * otherwise the camera only zooms out when the molecule outgrows the view.
+   */
+  setMolecule(molecule: Molecule, { animate = true, reframe = false } = {}) {
+    const layout = layoutSimple(molecule);
+    this.view.sync(molecule, layout, { animate });
+    this.experience.camera.fit(this.view.boundingRadius(layout), {
+      zoomIn: reframe,
+      animate,
+    });
+  }
+
+  /** Client (CSS pixel) coordinates of an atom's centre */
+  screenPosition(atomId: AtomId): { x: number; y: number } | null {
+    const position = this.view.atomPosition(atomId);
+    if (!position) {
+      return null;
+    }
+    const projected = position.project(this.experience.camera.instance);
+    const rect = this.experience.canvas.getBoundingClientRect();
+    return {
+      x: rect.left + ((projected.x + 1) / 2) * rect.width,
+      y: rect.top + ((1 - projected.y) / 2) * rect.height,
+    };
+  }
+
+  update() {
+    this.view.update();
+  }
 
   destroy() {
-    this.experience.scene.remove(this.mesh);
-    this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
+    this.picking.destroy();
+    this.experience.scene.remove(this.view.group);
+    this.view.dispose();
   }
 }
