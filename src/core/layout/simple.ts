@@ -1,6 +1,9 @@
 import { ELEMENTS, type ElementSymbol } from "../elements";
 import { connectedComponents } from "../fragments";
 import { getAtom, neighbours, type AtomId, type Molecule } from "../molecule";
+import { centred, type Layout } from "./layout";
+
+export type { Layout };
 import {
   add,
   cross,
@@ -16,8 +19,6 @@ import {
   ZERO,
   type Vec3,
 } from "./vec";
-
-export type Layout = Map<AtomId, Vec3>;
 
 /** Non-bonded atoms closer than this (Å) count as colliding */
 export const MIN_CLEARANCE = 1.0;
@@ -57,18 +58,6 @@ export function layoutSimple(molecule: Molecule): Layout {
   }
 
   return centred(layout);
-}
-
-function centred(layout: Layout): Layout {
-  if (layout.size === 0) {
-    return layout;
-  }
-  let sum = ZERO;
-  for (const position of layout.values()) {
-    sum = add(sum, position);
-  }
-  const centre = scale(sum, 1 / layout.size);
-  return new Map([...layout].map(([id, p]) => [id, sub(p, centre)]));
 }
 
 function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {

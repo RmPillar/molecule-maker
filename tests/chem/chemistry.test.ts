@@ -1,0 +1,121 @@
+// @vitest-environment node
+import { beforeAll, describe, expect, it } from "vitest";
+import * as OCL from "openchemlib";
+import { canonicalSmiles, realisticLayout } from "../../src/chem/chemistry";
+import { distance, dot, normalize, sub } from "../../src/core/layout/vec";
+import {
+  EMPTY_MOLECULE,
+  createMolecule,
+  type Molecule,
+} from "../../src/core/molecule";
+import { DEMOS } from "../../src/dev/demos";
+import { Builder } from "../core/helpers";
+
+beforeAll(() => {
+  OCL.Resources.registerFromNodejs();
+});
+
+const angle = (
+  layout: Map<number, { x: number; y: number; z: number }>,
+  a: number,
+  centre: number,
+  b: number,
+) => {
+  const u = normalize(sub(layout.get(a)!, layout.get(centre)!));
+  const v = normalize(sub(layout.get(b)!, layout.get(centre)!));
+  return (Math.acos(dot(u, v)) * 180) / Math.PI;
+};
+
+describe("canonicalSmiles", () => {
+  it("reads empty slots as hydrogens", () => {
+    const b = new Builder("C");
+    b.add(1, "O");
+
+    expect(canonicalSmiles(OCL, b.molecule)).toBe("CO");
+    expect(canonicalSmiles(OCL, b.fill().molecule)).toBe("CO");
+  });
+
+  it("gives the same SMILES regardless of build order", () => {
+    // Propan-1-ol built from either end
+    const a = new Builder("O");
+    a.add(a.add(a.add(1)));
+    const fromCarbon = new Builder("C");
+    const middle = fromCarbon.add(1);
+    const end = fromCarbon.add(middle);
+    fromCarbon.add(end, "O");
+
+    expect(canonicalSmiles(OCL, a.molecule)).toBe(
+      canonicalSmiles(OCL, fromCarbon.molecule),
+    );
+  });
+
+  it("recognises benzene as aromatic", () => {
+    expect(canonicalSmiles(OCL, DEMOS.methylbenzene!())).toBe("Cc1ccccc1");
+  });
+
+  it("returns an empty string for an empty molecule", () => {
+    expect(canonicalSmiles(OCL, EMPTY_MOLECULE)).toBe("");
+  });
+});
+
+describe("realisticLayout", () => {
+  function layoutOf(molecule: Molecule) {
+    const layout = realisticLayout(OCL, molecule);
+    expect(layout).not.toBeNull();
+    return layout!;
+  }
+
+  it("positions every atom of the molecule and nothing else", () => {
+    const molecule = DEMOS.isooctane!();
+    const layout = layoutOf(molecule);
+
+    expect([...layout.keys()].sort()).toEqual(
+      molecule.atoms.map((a) => a.id).sort(),
+    );
+  });
+
+  it("gives realistic bond lengths", () => {
+    const b = new Builder("C");
+    const c2 = b.add(1);
+    const o = b.add(c2, "O");
+    const molecule = b.fill().molecule;
+    const layout = layoutOf(molecule);
+
+    expect(distance(layout.get(1)!, layout.get(c2)!)).toBeCloseTo(1.51, 1);
+    expect(distance(layout.get(c2)!, layout.get(o)!)).toBeCloseTo(1.42, 1);
+  });
+
+  it("makes sp3 carbon tetrahedral, sp2 trigonal and sp linear", () => {
+    const molecule = DEMOS.unsaturated!(); // pent-1-en-4-yne: C1=C2–C3–C4≡C5
+    const layout = layoutOf(molecule);
+    const [c1, c2, c3, c4, c5] = [1, 2, 4, 6, 8];
+
+    expect(angle(layout, c2, c3, c4)).toBeGreaterThan(105);
+    expect(angle(layout, c2, c3, c4)).toBeLessThan(115);
+    expect(angle(layout, c1, c2, c3)).toBeGreaterThan(118);
+    expect(angle(layout, c1, c2, c3)).toBeLessThan(130);
+    expect(angle(layout, c3, c4, c5)).toBeGreaterThan(175);
+  });
+
+  it("works with empty slots by adding temporary hydrogens", () => {
+    const b = new Builder("C");
+    b.add(b.add(1));
+    const layout = layoutOf(b.molecule); // propane skeleton, no H atoms
+
+    expect(layout.size).toBe(3);
+    expect(angle(layout, 1, 2, 4)).toBeCloseTo(112, -1);
+  });
+
+  it("puckers cyclohexane out of plane", () => {
+    const b = new Builder("C");
+    const ring = b.ring(1, "cyclohexane");
+    const layout = layoutOf(b.fill().molecule);
+
+    expect(angle(layout, ring[0]!, ring[1]!, ring[2]!)).toBeLessThan(115);
+  });
+
+  it("handles single atoms and empty molecules", () => {
+    expect(layoutOf(createMolecule("C")).size).toBe(1);
+    expect(realisticLayout(OCL, EMPTY_MOLECULE)!.size).toBe(0);
+  });
+});

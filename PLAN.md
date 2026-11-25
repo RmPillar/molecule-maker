@@ -12,7 +12,7 @@ see real-world information when the molecule is known to PubChem.
 | 3D | Three.js (`three/webgpu`, WebGPURenderer with automatic WebGL2 fallback), TSL for materials |
 | UI | Vue 3 + Pinia, Tailwind 4 |
 | Animation | GSAP (3D tweens and UI transitions) |
-| Chemistry engine | RDKit.js (`@rdkit/rdkit`, WASM) in a Web Worker |
+| Chemistry engine | OpenChemLib (`openchemlib`, pure JS) in a Web Worker |
 | Real-world data | PubChem PUG REST (CORS-enabled, no key) |
 | Tests | Vitest (+ `@vue/test-utils`, happy-dom), Playwright for end-to-end |
 
@@ -41,8 +41,10 @@ src/
     layout/simple.ts textbook layout (straight main chain, perpendicular branches)
     naming/          our own IUPAC namer (see below)
   chem/            Wrappers around external engines
-    rdkit.worker.ts  RDKit in a worker: canonical SMILES, 3D embed + MMFF, SMILES -> graph
-    rdkitClient.ts   promise-based worker API
+    chemistry.ts     OpenChemLib helpers: canonical SMILES, conformer + MMFF94s, SMILES -> graph
+    chem.worker.ts   runs chemistry.ts off the main thread
+    chemClient.ts    promise-based worker API with a cache
+    layouts.ts       picks simple or realistic positions and aligns them to the screen
     pubchem.ts       lookup + caching
   render/          Three.js scene (the Experience classes)
     MoleculeView.ts  atom/bond meshes kept in sync with the graph
@@ -106,16 +108,19 @@ valence in v1.
   - Each atom's substituents/hydrogens go in the free orthogonal directions (±Y, ±Z).
   - Tests check that no two atoms overlap and that bond lengths stay constant.
 - **Realistic mode:**
-  1. Send a MOL block to the RDKit worker.
-  2. Add temporary hydrogens for empty slots, then run ETKDG 3D embedding and MMFF94 minimisation.
+  1. Send the molecule to the chemistry worker (each atom tagged with a map number).
+  2. OpenChemLib's conformer generator fills empty slots with temporary hydrogens and builds a
+     likely conformer, then MMFF94s minimises its energy.
   3. Return coordinates for the user's own atoms only (temporary hydrogens are dropped).
-  4. Results are cached by canonical SMILES.
+  4. Rotate the result to best match what's on screen (least-squares alignment), so the molecule
+     doesn't spin when switching modes or after an edit.
+  5. Results are cached per structure in the client.
 - **Switching modes:** GSAP tweens every atom from its old position to its new one, and bonds follow
   each frame. Edits made in realistic mode recompute the geometry, then tween into place.
 
 ## Naming
 
-1. **Canonical SMILES:** computed by RDKit; it is the cache key and the PubChem query.
+1. **Canonical SMILES:** computed by OpenChemLib; it is the cache key and the PubChem query.
 2. **Local namer** (`core/naming/`): runs instantly on every edit. Scope for v1:
    - Acyclic and monocyclic compounds.
    - Alkanes, alkenes and alkynes.
@@ -175,7 +180,7 @@ Handling:
 - **Load:** a file picker validates the schema version and contents before replacing the molecule
   (one undo step).
 - **Autosave:** the current molecule is kept in `localStorage`, so a refresh doesn't lose work.
-- **Library:** stored as SMILES and converted to a graph through RDKit, which also tests the import
+- **Library:** stored as SMILES and converted to a graph through OpenChemLib, which also tests the import
   path. Contents: methane, ethane, ethene, ethyne, propane, butane, 2-methylpropane, ethanol,
   methanal, propanone, ethanoic acid, methylamine, chloromethane, cyclohexane and benzene.
 
@@ -190,7 +195,7 @@ Tests are written alongside each phase, not at the end.
 - **Namer fixtures:** a table of ~150 SMILES → expected names covering every supported class and
   tricky locant and alphabetising cases. Expected names are checked against PubChem once by a
   script, then committed so tests run offline.
-- **RDKit integration tests:** RDKit's WASM build runs in Node. Tests cover SMILES output, 3D embed
+- **OpenChemLib integration tests:** OpenChemLib runs in Node. Tests cover SMILES output, 3D shape
   sanity (bond lengths roughly 1.5 Å for C–C, tetrahedral angles close to 109.5°), and library
   import.
 - **PubChem client tests:** use mocked `fetch` (found, not found, network error, abort, cache hit).
@@ -207,7 +212,7 @@ Tests are written alongside each phase, not at the end.
 3. **Rendering:** atom/bond meshes, colours/sizes, simple layout, picking + highlight.
 4. **Interaction:** atom menu, add panel (elements + rings), bond menu, remove + choose-a-side, Fill H,
    undo/redo shortcuts.
-5. **RDKit:** worker, SMILES, realistic mode, GSAP mode-switch animation.
+5. **Realistic mode:** chemistry worker, SMILES, realistic mode, GSAP mode-switch animation.
 6. **Naming:** local namer + fixture suite.
 7. **PubChem:** client, caching, info panel.
 8. **Persistence and library:** save/load/autosave, starter library, start screen.
@@ -226,4 +231,8 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
 - **Bond order vs full atoms:** changing a bond's order removes as many hydrogens as needed from
   each end atom to free the slots. An order is only greyed out if there still wouldn't be enough
   slots after removing every attached H.
+- **RDKit → OpenChemLib (phase 5):** the npm build of RDKit.js only generates 2D coordinates (no
+  3D embedding or force field). OpenChemLib has a conformer generator and MMFF94, is pure
+  JavaScript (~1.1 MB + 1.35 MB of force-field tables vs RDKit's 7.4 MB WASM) and also covers
+  canonical SMILES, so it replaces RDKit entirely.
 - **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).

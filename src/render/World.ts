@@ -1,13 +1,23 @@
-import { layoutSimple } from "../core/layout/simple";
+import type { Layout } from "../core/layout/layout";
 import type { AtomId, Molecule } from "../core/molecule";
 import Experience from "./Experience";
 import MoleculeView from "./MoleculeView";
 import Picking from "./Picking";
 
+export interface ShowOptions {
+  animate?: boolean;
+  /** Fit the camera to the molecule, zooming in if needed */
+  reframe?: boolean;
+  /** Seconds for atoms to glide to their new positions */
+  duration?: number;
+}
+
 export default class World {
   private experience = new Experience();
   readonly view = new MoleculeView();
   readonly picking: Picking;
+  /** Target positions of what's currently shown */
+  layout: Layout = new Map();
 
   constructor() {
     this.experience.scene.add(this.view.group);
@@ -17,12 +27,16 @@ export default class World {
   }
 
   /**
-   * Shows a molecule. `reframe` fits the camera to it (zooming in if needed);
-   * otherwise the camera only zooms out when the molecule outgrows the view.
+   * Shows a molecule at the given layout. Unless `reframe` is set, the camera
+   * only zooms out when the molecule outgrows the view.
    */
-  setMolecule(molecule: Molecule, { animate = true, reframe = false } = {}) {
-    const layout = layoutSimple(molecule);
-    this.view.sync(molecule, layout, { animate });
+  show(
+    molecule: Molecule,
+    layout: Layout,
+    { animate = true, reframe = false, duration }: ShowOptions = {},
+  ) {
+    this.layout = layout;
+    this.view.sync(molecule, layout, { animate, duration });
     this.experience.camera.fit(this.view.boundingRadius(layout), {
       zoomIn: reframe,
       animate,

@@ -1,10 +1,24 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { fillableSlots } from "../core/menus";
+import { useDisplayStore } from "../stores/display";
 import { useInteractionStore } from "../stores/interaction";
 import { useMoleculeStore } from "../stores/molecule";
 
 const interaction = useInteractionStore();
+const display = useDisplayStore();
+const modes = [
+  {
+    mode: "simple",
+    label: "Simple",
+    hint: "Straight chains and right angles, like a textbook drawing",
+  },
+  {
+    mode: "realistic",
+    label: "Realistic",
+    hint: "Real bond angles and lengths, calculated with the MMFF94 force field",
+  },
+] as const;
 const molecule = useMoleculeStore();
 const fillable = computed(() => fillableSlots(molecule.molecule));
 
@@ -20,7 +34,53 @@ const mod = isMac ? "⌘" : "Ctrl+";
   >
     <h1 class="text-base font-semibold tracking-tight">Molecule Maker</h1>
 
-    <div class="ml-auto flex items-center gap-1">
+    <div class="ml-auto flex items-center gap-3">
+      <span
+        v-if="display.mode === 'realistic' && display.status !== 'ready'"
+        class="flex items-center gap-2 text-xs"
+        :class="
+          display.status === 'failed' ? 'text-amber-300' : 'text-zinc-400'
+        "
+        role="status"
+        data-testid="shape-status"
+      >
+        <span
+          v-if="display.status === 'calculating'"
+          class="h-3 w-3 animate-spin rounded-full border-2 border-zinc-500 border-t-zinc-200"
+          aria-hidden="true"
+        />
+        {{
+          display.status === "calculating"
+            ? "Calculating shape…"
+            : "Couldn't calculate a realistic shape"
+        }}
+      </span>
+      <div
+        class="flex rounded-lg bg-white/5 p-0.5 ring-1 ring-white/10"
+        role="radiogroup"
+        aria-label="Display mode"
+      >
+        <button
+          v-for="option in modes"
+          :key="option.mode"
+          type="button"
+          role="radio"
+          :aria-checked="display.mode === option.mode"
+          class="rounded-md px-3 py-1 text-sm transition"
+          :class="
+            display.mode === option.mode
+              ? 'bg-zinc-100 text-zinc-900 shadow'
+              : 'text-zinc-300 hover:text-zinc-100'
+          "
+          :title="option.hint"
+          @click="display.setMode(option.mode)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1">
       <button
         type="button"
         class="rounded-lg p-2 text-zinc-300 transition enabled:hover:bg-white/10 enabled:hover:text-zinc-100 disabled:opacity-30"

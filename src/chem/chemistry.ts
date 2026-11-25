@@ -1,0 +1,98 @@
+import type * as OCLModule from "openchemlib";
+import type { ElementSymbol } from "../core/elements";
+import type { Layout } from "../core/layout/layout";
+import { vec3 } from "../core/layout/vec";
+import type { Molecule } from "../core/molecule";
+
+// Pure functions over an OpenChemLib instance, shared by the worker and tests
+
+export type OCL = typeof OCLModule;
+
+const ATOMIC_NUMBERS: Record<ElementSymbol, number> = {
+  H: 1,
+  C: 6,
+  N: 7,
+  O: 8,
+  F: 9,
+  P: 15,
+  S: 16,
+  Cl: 17,
+  Br: 35,
+  I: 53,
+};
+
+// Fixed seed so the same molecule always gets the same shape
+const CONFORMER_SEED = 42;
+
+/**
+ * Converts to an OpenChemLib molecule. Each atom's map number is its index
+ * + 1, which survives OCL's internal reordering (it moves hydrogens last).
+ * Empty slots become implicit hydrogens.
+ */
+export function toOclMolecule(
+  ocl: OCL,
+  molecule: Molecule,
+): OCLModule.Molecule {
+  const mol = new ocl.Molecule(molecule.atoms.length, molecule.bonds.length);
+  const indexOf = new Map<number, number>();
+
+  molecule.atoms.forEach((atom, i) => {
+    const index = mol.addAtom(ATOMIC_NUMBERS[atom.element]);
+    mol.setAtomMapNo(index, i + 1, false);
+    indexOf.set(atom.id, index);
+  });
+  for (const bond of molecule.bonds) {
+    const index = mol.addBond(indexOf.get(bond.a)!, indexOf.get(bond.b)!);
+    mol.setBondOrder(index, bond.order);
+  }
+
+  return mol;
+}
+
+/** Canonical SMILES, with empty slots read as hydrogens */
+export function canonicalSmiles(ocl: OCL, molecule: Molecule): string {
+  if (molecule.atoms.length === 0) {
+    return "";
+  }
+  return toOclMolecule(ocl, molecule).toIsomericSmiles();
+}
+
+/**
+ * Realistic 3D positions: OpenChemLib builds a likely conformer (filling
+ * empty slots with temporary hydrogens), then MMFF94s minimises its energy.
+ * Only the molecule's own atoms are returned. Null if no conformer is found.
+ */
+export function realisticLayout(ocl: OCL, molecule: Molecule): Layout | null {
+  if (molecule.atoms.length === 0) {
+    return new Map();
+  }
+
+  const generator = new ocl.ConformerGenerator(CONFORMER_SEED);
+  const conformer = generator.getOneConformerAsMolecule(
+    toOclMolecule(ocl, molecule),
+  );
+  if (!conformer) {
+    return null;
+  }
+
+  const forceField = new ocl.ForceFieldMMFF94(conformer, "MMFF94s");
+  forceField.minimise();
+
+  const layout: Layout = new Map();
+  for (let i = 0; i < conformer.getAllAtoms(); i++) {
+    const mapNo = conformer.getAtomMapNo(i);
+    const atom = molecule.atoms[mapNo - 1];
+    if (mapNo > 0 && atom) {
+      layout.set(
+        atom.id,
+        vec3(
+          conformer.getAtomX(i),
+          conformer.getAtomY(i),
+          conformer.getAtomZ(i),
+        ),
+      );
+    }
+  }
+
+  return layout.size === molecule.atoms.length ? layout : null;
+}

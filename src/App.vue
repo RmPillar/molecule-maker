@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
+import { onBeforeUnmount, onMounted, useTemplateRef } from "vue";
 import { createMolecule } from "./core/molecule";
 import { demoFromUrl } from "./dev/demos";
 import Experience from "./render/Experience";
@@ -12,13 +12,14 @@ import EmptyState from "./ui/EmptyState.vue";
 import FloatingPanel from "./ui/FloatingPanel.vue";
 import PopTransition from "./ui/PopTransition.vue";
 import TopBar from "./ui/TopBar.vue";
+import { connectScene } from "./ui/useSceneSync";
 import { useShortcuts } from "./ui/useShortcuts";
 
 const canvas = useTemplateRef<HTMLCanvasElement>("canvas");
 const molecule = useMoleculeStore();
 const interaction = useInteractionStore();
 let experience: Experience | null = null;
-const cleanups: (() => void)[] = [];
+let disconnect: (() => void) | null = null;
 
 useShortcuts();
 
@@ -27,8 +28,6 @@ onMounted(() => {
     return;
   }
   experience = new Experience(canvas.value);
-  const { world } = experience;
-
   // Until the start screen exists (phase 8), begin with a single carbon
   if (molecule.isEmpty) {
     molecule.reset(
@@ -36,40 +35,13 @@ onMounted(() => {
     );
   }
 
-  // 3D view → interaction store
-  cleanups.push(
-    world.picking.on("select", ({ target, x, y }) =>
-      interaction.select(target, x, y),
-    ),
-    world.picking.on("hover", (target) => interaction.hover(target)),
-    world.picking.on("drag", () => interaction.dismissMenus()),
-  );
-
-  // Stores → 3D view
-  cleanups.push(
-    watch(
-      () => molecule.molecule,
-      (next, previous) => {
-        const first = previous === undefined;
-        world.setMolecule(next, { animate: !first, reframe: first });
-      },
-      { immediate: true },
-    ),
-    watch(
-      () => interaction.selected,
-      (target) => world.view.setSelected(target),
-    ),
-    watch(
-      () => interaction.fragmentPreview,
-      (preview) => world.view.setFragmentPreview(preview),
-    ),
-  );
+  disconnect = connectScene(experience.world);
 
   void experience.start();
 });
 
 onBeforeUnmount(() => {
-  cleanups.forEach((cleanup) => cleanup());
+  disconnect?.();
   experience?.destroy();
   experience = null;
 });

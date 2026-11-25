@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import gsap from "gsap";
 import type { ElementSymbol } from "../core/elements";
-import type { Layout } from "../core/layout/simple";
+import type { Layout } from "../core/layout/layout";
 import type { Vec3 } from "../core/layout/vec";
 import {
   neighbours,
@@ -60,9 +60,17 @@ export default class MoleculeView {
   private end = new THREE.Vector3();
   private direction = new THREE.Vector3();
 
-  sync(molecule: Molecule, layout: Layout, { animate = true } = {}) {
+  /**
+   * Updates meshes to match `molecule` placed at `layout`. `duration`
+   * overrides how long existing atoms take to glide (e.g. a mode switch).
+   */
+  sync(
+    molecule: Molecule,
+    layout: Layout,
+    { animate = true, duration: moveDuration = MOVE_DURATION } = {},
+  ) {
     this.molecule = molecule;
-    const duration = animate ? MOVE_DURATION : 0;
+    const duration = animate ? moveDuration : 0;
 
     // Atoms that left shrink away, then are removed
     const present = new Set(molecule.atoms.map((atom) => atom.id));
@@ -79,7 +87,11 @@ export default class MoleculeView {
 
       if (existing && existing.element === atom.element) {
         gsap.killTweensOf(existing.position);
-        gsap.to(existing.position, { ...target, duration, ease: "power2.out" });
+        gsap.to(existing.position, {
+          ...target,
+          duration,
+          ease: "power2.inOut",
+        });
         continue;
       }
       if (existing) {

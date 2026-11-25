@@ -1,0 +1,18 @@
+import type { Vec3 } from "../core/layout/vec";
+import type { AtomId, Molecule } from "../core/molecule";
+
+// Messages between the main thread and the chemistry worker
+
+export type ChemRequest =
+  | { id: number; type: "smiles"; molecule: Molecule }
+  | { id: number; type: "conformer"; molecule: Molecule };
+
+export interface ChemResults {
+  smiles: string;
+  /** Layout entries, or null if no conformer could be found */
+  conformer: [AtomId, Vec3][] | null;
+}
+
+export type ChemResponse =
+  | { id: number; ok: true; result: ChemResults[keyof ChemResults] }
+  | { id: number; ok: false; error: string };
