@@ -1,3 +1,5 @@
+import { safeLocalStorage } from "../storage";
+
 const API = "https://pubchem.ncbi.nlm.nih.gov/rest/pug";
 const PAGE = "https://pubchem.ncbi.nlm.nih.gov/compound";
 
@@ -165,13 +167,5 @@ export class PubChemClient {
     } catch {
       // Storage full or blocked: the in-memory cache still works
     }
-  }
-}
-
-function safeLocalStorage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
   }
 }

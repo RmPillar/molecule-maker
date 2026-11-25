@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import gsap from "gsap";
 
+// "out-in" finishes the leaving element before the next one enters
+defineProps<{ mode?: "out-in" | "in-out" }>();
+
 // GSAP-driven enter/leave for menus and panels
 function onEnter(el: Element, done: () => void) {
   gsap.fromTo(
@@ -29,7 +32,7 @@ function onLeave(el: Element, done: () => void) {
 </script>
 
 <template>
-  <Transition :css="false" @enter="onEnter" @leave="onLeave">
+  <Transition :css="false" :mode="mode" @enter="onEnter" @leave="onLeave">
     <slot />
   </Transition>
 </template>

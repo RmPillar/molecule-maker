@@ -5,12 +5,15 @@ import type { AtomId, Molecule } from "../core/molecule";
 
 export type ChemRequest =
   | { id: number; type: "smiles"; molecule: Molecule }
-  | { id: number; type: "conformer"; molecule: Molecule };
+  | { id: number; type: "conformer"; molecule: Molecule }
+  | { id: number; type: "parse"; smiles: string };
 
 export interface ChemResults {
   smiles: string;
   /** Layout entries, or null if no conformer could be found */
   conformer: [AtomId, Vec3][] | null;
+  /** A molecule parsed from SMILES */
+  parse: Molecule;
 }
 
 export type ChemResponse =

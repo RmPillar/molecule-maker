@@ -255,4 +255,10 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
   500 ms of no edits, cancel when superseded, are spaced ≥220 ms apart, and are cached in memory
   and localStorage (found: 30 days, not found: 1 day). ChEBI descriptions are preferred over
   regulatory notes. Browser tests answer PubChem requests locally and never hit the real service.
+- **Persistence (phase 8):** loaded and library molecules are renumbered past the current ids,
+  so the view treats them as new (old atoms shrink out, the camera refits) and undo works the
+  same way. Autosave writes 300 ms after each change; the display mode is remembered too. The
+  app opens on the last session, or on the start screen (element grid + library) when there is
+  none. Files are validated strictly (format, version, ids, elements, bond orders, valence,
+  connectivity) and errors are explained in a toast. Shortcuts: ⌘/Ctrl+S save, ⌘/Ctrl+O open.
 - **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).

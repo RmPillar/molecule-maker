@@ -87,7 +87,7 @@ test("Escape closes a menu and cancels choosing", async ({ page }) => {
   await expect(page.getByTestId("choose-banner")).toBeHidden();
 });
 
-test("removing the last atom shows the empty state", async ({ page }) => {
+test("removing the last atom shows the start screen", async ({ page }) => {
   await open(page);
 
   await clickAtom(page, 1);
@@ -96,7 +96,7 @@ test("removing the last atom shows the empty state", async ({ page }) => {
     .getByRole("button", { name: /Remove atom/ })
     .click();
 
-  const empty = page.getByTestId("empty-state");
+  const empty = page.getByTestId("start-screen");
   await expect(empty).toBeVisible();
   await empty.getByRole("button", { name: "Nitrogen" }).click();
   await expect(empty).toBeHidden();

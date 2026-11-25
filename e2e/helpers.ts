@@ -71,14 +71,26 @@ export async function fakePubChem(
   });
 }
 
+/**
+ * Loads the app with PubChem faked. Without a demo in the URL the app opens
+ * on the start screen; by default this picks a carbon there so tests start
+ * from a single atom (`startWith: null` leaves the start screen showing).
+ */
 export async function open(
   page: Page,
   path = "/",
   known: Record<string, FakeCompound> = {},
+  { startWith = "Carbon" as string | null } = {},
 ) {
   await fakePubChem(page, known);
   await page.goto(path);
   await page.waitForFunction(() => window.experience !== undefined);
+  if (startWith && !path.includes("demo=")) {
+    await page
+      .getByTestId("start-screen")
+      .getByRole("button", { name: startWith, exact: true })
+      .click();
+  }
 }
 
 /** Screen position of an atom once its animation has settled */

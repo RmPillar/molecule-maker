@@ -63,6 +63,10 @@ test("offers a retry when PubChem can't be reached", async ({ page }) => {
     }
   });
   await page.goto("/");
+  await page
+    .getByTestId("start-screen")
+    .getByRole("button", { name: "Carbon", exact: true })
+    .click();
 
   const lookup = page.getByTestId("lookup");
   await expect(lookup).toContainText("Couldn't reach PubChem");

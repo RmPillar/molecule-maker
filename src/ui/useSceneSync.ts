@@ -51,9 +51,12 @@ export function connectScene(world: World): () => void {
       display.status = failed ? "failed" : "ready";
     }
 
+    // A molecule sharing no atoms with the last one (opened, from the
+    // library, or undoing either) gets the camera refitted
+    const replaced = !target.atoms.some((atom) => world.layout.has(atom.id));
     world.show(target, layout, {
       animate: !first,
-      reframe: first,
+      reframe: first || replaced,
       duration: modeChanged ? MODE_SWITCH_DURATION : undefined,
     });
     first = false;

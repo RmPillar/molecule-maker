@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef } from "vue";
-import { createMolecule } from "./core/molecule";
 import { demoFromUrl } from "./dev/demos";
 import Experience from "./render/Experience";
 import { useInteractionStore } from "./stores/interaction";
+import { useLibraryStore } from "./stores/library";
 import { useMoleculeStore } from "./stores/molecule";
 import AtomMenu from "./ui/AtomMenu.vue";
 import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
-import EmptyState from "./ui/EmptyState.vue";
+import LibraryDialog from "./ui/LibraryDialog.vue";
+import StartScreen from "./ui/StartScreen.vue";
+import ToastHost from "./ui/ToastHost.vue";
 import FloatingPanel from "./ui/FloatingPanel.vue";
 import InfoPanel from "./ui/InfoPanel.vue";
 import PopTransition from "./ui/PopTransition.vue";
 import TopBar from "./ui/TopBar.vue";
 import { connectScene } from "./ui/useSceneSync";
+import { restoreSession, usePersistence } from "./ui/usePersistence";
 import { useShortcuts } from "./ui/useShortcuts";
 
 const canvas = useTemplateRef<HTMLCanvasElement>("canvas");
@@ -22,18 +25,22 @@ const interaction = useInteractionStore();
 let experience: Experience | null = null;
 let disconnect: (() => void) | null = null;
 
+const library = useLibraryStore();
+
 useShortcuts();
+usePersistence();
 
 onMounted(() => {
   if (!canvas.value) {
     return;
   }
   experience = new Experience(canvas.value);
-  // Until the start screen exists (phase 8), begin with a single carbon
-  if (molecule.isEmpty) {
-    molecule.reset(
-      (import.meta.env.DEV && demoFromUrl()) || createMolecule("C"),
-    );
+  // A ?demo=… URL (development only) wins over the last session
+  const demo = import.meta.env.DEV ? demoFromUrl() : undefined;
+  if (demo) {
+    molecule.reset(demo);
+  } else {
+    restoreSession();
   }
 
   disconnect = connectScene(experience.world);
@@ -50,7 +57,7 @@ onBeforeUnmount(() => {
 
 <template>
   <canvas ref="canvas" class="fixed inset-0 h-full w-full" />
-  <TopBar class="fixed inset-x-0 top-0 z-10" />
+  <TopBar class="fixed inset-x-0 top-0 z-20" />
 
   <PopTransition>
     <FloatingPanel
@@ -82,8 +89,14 @@ onBeforeUnmount(() => {
   </PopTransition>
 
   <PopTransition>
-    <EmptyState v-if="molecule.isEmpty" />
+    <StartScreen v-if="molecule.isEmpty" />
   </PopTransition>
+
+  <PopTransition>
+    <LibraryDialog v-if="library.isOpen" />
+  </PopTransition>
+
+  <ToastHost />
 
   <PopTransition>
     <InfoPanel v-if="!molecule.isEmpty" />

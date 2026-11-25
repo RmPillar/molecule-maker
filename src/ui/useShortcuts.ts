@@ -1,9 +1,11 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import { useInteractionStore } from "../stores/interaction";
+import { useFileActions } from "./useFileActions";
 
-/** Global keys: undo/redo, Escape to close or cancel, Delete to remove */
+/** Global keys: undo/redo, save/open, Escape to close or cancel, Delete to remove */
 export function useShortcuts() {
   const interaction = useInteractionStore();
+  const files = useFileActions();
 
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
@@ -20,6 +22,12 @@ export function useShortcuts() {
       } else {
         interaction.undo();
       }
+    } else if (mod && key === "s") {
+      event.preventDefault();
+      files.save();
+    } else if (mod && key === "o") {
+      event.preventDefault();
+      files.pickFile();
     } else if (mod && key === "y") {
       event.preventDefault();
       interaction.redo();

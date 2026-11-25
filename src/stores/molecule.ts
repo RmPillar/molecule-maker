@@ -12,6 +12,7 @@ import {
   type Molecule,
 } from "../core/molecule";
 import type { RingKind } from "../core/rings";
+import { renumber } from "../core/serialise";
 
 /**
  * Owns the molecule and its undo history. Every edit goes through here so it
@@ -37,6 +38,14 @@ export const useMoleculeStore = defineStore("molecule", () => {
   /** Replaces the molecule and starts a fresh history (e.g. on app start) */
   function reset(next: Molecule) {
     state.value = history.createHistory(next);
+  }
+
+  /**
+   * Replaces the molecule as one undo step. Ids are renumbered past the
+   * current ones so the view treats it as entirely new.
+   */
+  function load(next: Molecule) {
+    commit(renumber(next, molecule.value.nextId));
   }
 
   function clear() {
@@ -92,6 +101,7 @@ export const useMoleculeStore = defineStore("molecule", () => {
     canRedo,
     start,
     reset,
+    load,
     clear,
     addAtom,
     addRing,

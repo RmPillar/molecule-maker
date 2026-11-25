@@ -1,0 +1,168 @@
+import { ELEMENTS, type ElementSymbol } from "./elements";
+import { connectedComponents } from "./fragments";
+import { usedSlots, type Atom, type Bond, type Molecule } from "./molecule";
+
+export const FILE_FORMAT = "molecule-maker";
+export const FILE_VERSION = 1;
+/** Well beyond anything the editor is meant for; guards against junk files */
+const MAX_ATOMS = 1000;
+
+export interface MoleculeFile {
+  readonly format: typeof FILE_FORMAT;
+  readonly version: typeof FILE_VERSION;
+  /** The molecule's name when saved, for people reading the file */
+  readonly name?: string;
+  readonly savedAt: string;
+  readonly molecule: {
+    readonly atoms: readonly Atom[];
+    readonly bonds: readonly Bond[];
+  };
+}
+
+export type ParseResult =
+  | { readonly ok: true; readonly molecule: Molecule }
+  | { readonly ok: false; readonly error: string };
+
+export function serialise(
+  molecule: Molecule,
+  { name, now = new Date() }: { name?: string | null; now?: Date } = {},
+): string {
+  const file: MoleculeFile = {
+    format: FILE_FORMAT,
+    version: FILE_VERSION,
+    ...(name ? { name } : {}),
+    savedAt: now.toISOString(),
+    molecule: { atoms: molecule.atoms, bonds: molecule.bonds },
+  };
+  return JSON.stringify(file, null, 2);
+}
+
+/**
+ * Reads a saved molecule, checking everything a hand-edited or corrupted
+ * file could get wrong before it reaches the editor.
+ */
+export function parseMoleculeFile(text: string): ParseResult {
+  const fail = (error: string): ParseResult => ({ ok: false, error });
+
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return fail("This file isn't valid JSON.");
+  }
+  if (!isRecord(data) || data.format !== FILE_FORMAT) {
+    return fail("This isn't a Molecule Maker file.");
+  }
+  if (typeof data.version !== "number" || data.version > FILE_VERSION) {
+    return fail("This file was saved by a newer version of Molecule Maker.");
+  }
+  if (data.version !== FILE_VERSION) {
+    return fail("This file's version isn't supported.");
+  }
+
+  const body = data.molecule;
+  if (
+    !isRecord(body) ||
+    !Array.isArray(body.atoms) ||
+    !Array.isArray(body.bonds)
+  ) {
+    return fail("The file has no molecule in it.");
+  }
+  if (body.atoms.length === 0) {
+    return fail("The molecule in this file is empty.");
+  }
+  if (body.atoms.length > MAX_ATOMS) {
+    return fail(`Molecules are limited to ${MAX_ATOMS} atoms.`);
+  }
+
+  const ids = new Set<number>();
+  const atoms: Atom[] = [];
+  for (const atom of body.atoms) {
+    if (!isRecord(atom) || !isId(atom.id) || ids.has(atom.id)) {
+      return fail("The file has an atom with a missing or repeated id.");
+    }
+    if (typeof atom.element !== "string" || !(atom.element in ELEMENTS)) {
+      return fail(
+        `The file uses an element the editor doesn't support (${String(atom.element)}).`,
+      );
+    }
+    ids.add(atom.id);
+    atoms.push({ id: atom.id, element: atom.element as ElementSymbol });
+  }
+
+  const atomIds = new Set(ids);
+  const pairs = new Set<string>();
+  const bonds: Bond[] = [];
+  for (const bond of body.bonds) {
+    if (!isRecord(bond) || !isId(bond.id) || ids.has(bond.id)) {
+      return fail("The file has a bond with a missing or repeated id.");
+    }
+    const { a, b, order } = bond;
+    if (!isId(a) || !isId(b) || !atomIds.has(a) || !atomIds.has(b) || a === b) {
+      return fail("The file has a bond that doesn't join two of its atoms.");
+    }
+    if (order !== 1 && order !== 2 && order !== 3) {
+      return fail("The file has a bond that isn't single, double or triple.");
+    }
+    const pair = a < b ? `${a}-${b}` : `${b}-${a}`;
+    if (pairs.has(pair)) {
+      return fail("The file bonds the same two atoms twice.");
+    }
+    ids.add(bond.id);
+    pairs.add(pair);
+    bonds.push({ id: bond.id, a, b, order });
+  }
+
+  const molecule: Molecule = { atoms, bonds, nextId: Math.max(...ids) + 1 };
+
+  for (const atom of atoms) {
+    if (usedSlots(molecule, atom.id) > ELEMENTS[atom.element].valence) {
+      return fail(
+        `A ${ELEMENTS[atom.element].name.toLowerCase()} atom in this file has too many bonds.`,
+      );
+    }
+  }
+  if (connectedComponents(molecule).length > 1) {
+    return fail("The file contains more than one separate molecule.");
+  }
+
+  return { ok: true, molecule };
+}
+
+/**
+ * Gives every atom and bond a new id from `firstId` upwards, keeping their
+ * order. Used so a loaded molecule never shares ids with the one it replaces.
+ */
+export function renumber(molecule: Molecule, firstId: number): Molecule {
+  const map = new Map<number, number>();
+  let next = firstId;
+  const atoms = molecule.atoms.map((atom) => {
+    map.set(atom.id, next);
+    return { ...atom, id: next++ };
+  });
+  const bonds = molecule.bonds.map((bond) => ({
+    ...bond,
+    id: next++,
+    a: map.get(bond.a)!,
+    b: map.get(bond.b)!,
+  }));
+  return { atoms, bonds, nextId: next };
+}
+
+/** A file name from the molecule's name: "propan-2-ol.molecule.json" */
+export function fileNameFor(name: string | null | undefined): string {
+  const base = (name ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9,-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `${base || "molecule"}.molecule.json`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isId(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) > 0;
+}

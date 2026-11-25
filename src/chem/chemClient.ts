@@ -2,6 +2,10 @@ import type { Layout } from "../core/layout/layout";
 import type { Molecule } from "../core/molecule";
 import type { ChemRequest, ChemResponse, ChemResults } from "./protocol";
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -21,12 +25,20 @@ export class ChemClient {
   private cache = new Map<string, Promise<unknown>>();
 
   smiles(molecule: Molecule): Promise<string> {
-    return this.request("smiles", molecule);
+    return this.request<"smiles">({ type: "smiles", molecule });
   }
 
   async conformer(molecule: Molecule): Promise<Layout | null> {
-    const entries = await this.request("conformer", molecule);
+    const entries = await this.request<"conformer">({
+      type: "conformer",
+      molecule,
+    });
     return entries ? new Map(entries) : null;
+  }
+
+  /** Parses SMILES into a molecule (implicit hydrogens left as empty slots) */
+  parse(smiles: string): Promise<Molecule> {
+    return this.request<"parse">({ type: "parse", smiles });
   }
 
   dispose() {
@@ -39,10 +51,12 @@ export class ChemClient {
   }
 
   private request<T extends keyof ChemResults>(
-    type: T,
-    molecule: Molecule,
+    message: DistributiveOmit<Extract<ChemRequest, { type: T }>, "id">,
   ): Promise<ChemResults[T]> {
-    const key = `${type}:${JSON.stringify([molecule.atoms, molecule.bonds])}`;
+    const key =
+      "molecule" in message
+        ? `${message.type}:${JSON.stringify([message.molecule.atoms, message.molecule.bonds])}`
+        : `${message.type}:${message.smiles}`;
     const cached = this.cache.get(key);
     if (cached) {
       return cached as Promise<ChemResults[T]>;
@@ -54,7 +68,7 @@ export class ChemClient {
         resolve: resolve as (value: unknown) => void,
         reject,
       });
-      this.getWorker().postMessage({ id, type, molecule } as ChemRequest);
+      this.getWorker().postMessage({ ...message, id } as ChemRequest);
     });
 
     this.cache.set(key, promise);
