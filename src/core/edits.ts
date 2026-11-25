@@ -1,0 +1,286 @@
+import { ELEMENTS, type ElementSymbol } from "./elements";
+import { removalFragments } from "./fragments";
+import {
+  attachedHydrogens,
+  freeSlots,
+  getAtom,
+  getBond,
+  otherAtom,
+  type Atom,
+  type AtomId,
+  type Bond,
+  type BondId,
+  type BondOrder,
+  type Molecule,
+} from "./molecule";
+import { RING_TEMPLATES, type RingKind } from "./rings";
+
+/** Whether an edit is allowed, and if not, a reason to show the user */
+export type Availability = { ok: true } | { ok: false; reason: string };
+
+const OK: Availability = { ok: true };
+
+export class EditError extends Error {}
+
+function assertAvailable(availability: Availability) {
+  if (!availability.ok) {
+    throw new EditError(availability.reason);
+  }
+}
+
+function elementName(molecule: Molecule, atomId: AtomId) {
+  return ELEMENTS[getAtom(molecule, atomId).element].name;
+}
+
+// Mutable working copy used inside a single edit
+class Draft {
+  atoms: Atom[];
+  bonds: Bond[];
+  nextId: number;
+
+  constructor(molecule: Molecule) {
+    this.atoms = [...molecule.atoms];
+    this.bonds = [...molecule.bonds];
+    this.nextId = molecule.nextId;
+  }
+
+  addAtom(element: ElementSymbol): AtomId {
+    const id = this.nextId++;
+    this.atoms.push({ id, element });
+    return id;
+  }
+
+  addBond(a: AtomId, b: AtomId, order: BondOrder): BondId {
+    const id = this.nextId++;
+    this.bonds.push({ id, a, b, order });
+    return id;
+  }
+
+  removeAtoms(ids: ReadonlySet<AtomId>) {
+    this.atoms = this.atoms.filter((atom) => !ids.has(atom.id));
+    this.bonds = this.bonds.filter(
+      (bond) => !ids.has(bond.a) && !ids.has(bond.b),
+    );
+  }
+
+  finish(): Molecule {
+    return { atoms: this.atoms, bonds: this.bonds, nextId: this.nextId };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Adding atoms and rings. New pieces always attach with a single bond.
+
+export function checkAddAtom(
+  molecule: Molecule,
+  parentId: AtomId,
+): Availability {
+  return freeSlots(molecule, parentId) >= 1
+    ? OK
+    : {
+        ok: false,
+        reason: `${elementName(molecule, parentId)} has no free bond slots`,
+      };
+}
+
+export function addAtom(
+  molecule: Molecule,
+  parentId: AtomId,
+  element: ElementSymbol,
+): { molecule: Molecule; atomId: AtomId } {
+  assertAvailable(checkAddAtom(molecule, parentId));
+
+  const draft = new Draft(molecule);
+  const atomId = draft.addAtom(element);
+  draft.addBond(parentId, atomId, 1);
+
+  return { molecule: draft.finish(), atomId };
+}
+
+export function checkAddRing(
+  molecule: Molecule,
+  parentId: AtomId,
+): Availability {
+  return checkAddAtom(molecule, parentId);
+}
+
+/** Adds a carbon ring, bonded to the parent through its first atom */
+export function addRing(
+  molecule: Molecule,
+  parentId: AtomId,
+  kind: RingKind,
+): { molecule: Molecule; atomIds: AtomId[] } {
+  assertAvailable(checkAddRing(molecule, parentId));
+
+  const { bondOrders } = RING_TEMPLATES[kind];
+  const draft = new Draft(molecule);
+  const atomIds = bondOrders.map(() => draft.addAtom("C"));
+
+  bondOrders.forEach((order, i) => {
+    draft.addBond(atomIds[i]!, atomIds[(i + 1) % atomIds.length]!, order);
+  });
+  draft.addBond(parentId, atomIds[0]!, 1);
+
+  return { molecule: draft.finish(), atomIds };
+}
+
+// ---------------------------------------------------------------------------
+// Removing atoms
+
+export type RemovalPlan =
+  /** Safe to remove straight away; `removed` lists every atom that goes */
+  | { kind: "direct"; removed: AtomId[] }
+  /** The molecule would split: the user must pick a fragment to keep */
+  | { kind: "choose"; fragments: AtomId[][] };
+
+/**
+ * Hydrogens that only hang off the removed atom go with it. If more than one
+ * other piece would be left, the user has to choose which to keep.
+ */
+export function planRemoval(molecule: Molecule, atomId: AtomId): RemovalPlan {
+  const { fragments, orphanedHydrogens } = removalFragments(molecule, atomId);
+
+  if (fragments.length > 1) {
+    return { kind: "choose", fragments };
+  }
+
+  return { kind: "direct", removed: [atomId, ...orphanedHydrogens] };
+}
+
+/**
+ * Removes an atom. When the plan is "choose", `keepAtomId` must be any atom
+ * in the fragment to keep; every other fragment is removed too.
+ */
+export function removeAtom(
+  molecule: Molecule,
+  atomId: AtomId,
+  keepAtomId?: AtomId,
+): { molecule: Molecule; removed: AtomId[] } {
+  const plan = planRemoval(molecule, atomId);
+  let removed: AtomId[];
+
+  if (plan.kind === "direct") {
+    removed = plan.removed;
+  } else {
+    if (keepAtomId === undefined) {
+      throw new EditError("Choose which part of the molecule to keep");
+    }
+    const kept = plan.fragments.find((fragment) =>
+      fragment.includes(keepAtomId),
+    );
+    if (!kept) {
+      throw new EditError(`Atom ${keepAtomId} is not in a remaining fragment`);
+    }
+    const keptIds = new Set(kept);
+    removed = molecule.atoms
+      .map((atom) => atom.id)
+      .filter((id) => !keptIds.has(id));
+  }
+
+  const draft = new Draft(molecule);
+  draft.removeAtoms(new Set(removed));
+
+  return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Bond order
+
+/** Hydrogens on `atomId` that could be removed to free slots for `bond` */
+function removableHydrogens(molecule: Molecule, atomId: AtomId, bond: Bond) {
+  const partner = otherAtom(bond, atomId);
+  return attachedHydrogens(molecule, atomId)
+    .filter((id) => id !== partner)
+    .sort((a, b) => b - a); // newest first
+}
+
+/**
+ * Raising a bond order may remove hydrogens from either end to free slots,
+ * like swapping an H for a double bond on a Molymod kit. It's only
+ * unavailable if there still wouldn't be room.
+ */
+export function checkBondOrder(
+  molecule: Molecule,
+  bondId: BondId,
+  order: BondOrder,
+): Availability {
+  const bond = getBond(molecule, bondId);
+  const extra = order - bond.order;
+
+  for (const end of [bond.a, bond.b]) {
+    const { name, valence } = ELEMENTS[getAtom(molecule, end).element];
+
+    if (valence < order) {
+      const plural = valence === 1 ? "bond" : "bonds";
+      return {
+        ok: false,
+        reason: `${name} can only form ${valence} ${plural}`,
+      };
+    }
+
+    if (extra > 0) {
+      const available =
+        freeSlots(molecule, end) +
+        removableHydrogens(molecule, end, bond).length;
+      if (available < extra) {
+        return { ok: false, reason: `${name} doesn't have enough free slots` };
+      }
+    }
+  }
+
+  return OK;
+}
+
+export function setBondOrder(
+  molecule: Molecule,
+  bondId: BondId,
+  order: BondOrder,
+): { molecule: Molecule; removed: AtomId[] } {
+  assertAvailable(checkBondOrder(molecule, bondId, order));
+
+  const bond = getBond(molecule, bondId);
+  const extra = order - bond.order;
+  const removed: AtomId[] = [];
+
+  if (extra > 0) {
+    for (const end of [bond.a, bond.b]) {
+      const shortfall = extra - freeSlots(molecule, end);
+      if (shortfall > 0) {
+        removed.push(
+          ...removableHydrogens(molecule, end, bond).slice(0, shortfall),
+        );
+      }
+    }
+  }
+
+  const draft = new Draft(molecule);
+  draft.removeAtoms(new Set(removed));
+  draft.bonds = draft.bonds.map((b) => (b.id === bondId ? { ...b, order } : b));
+
+  return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Hydrogens
+
+/** Bonds a hydrogen to every empty slot (hydrogen atoms themselves are skipped) */
+export function fillHydrogens(molecule: Molecule): {
+  molecule: Molecule;
+  added: AtomId[];
+} {
+  const draft = new Draft(molecule);
+  const added: AtomId[] = [];
+
+  for (const atom of molecule.atoms) {
+    if (atom.element === "H") {
+      continue;
+    }
+    for (let i = freeSlots(molecule, atom.id); i > 0; i--) {
+      const hydrogen = draft.addAtom("H");
+      draft.addBond(atom.id, hydrogen, 1);
+      added.push(hydrogen);
+    }
+  }
+
+  return { molecule: added.length > 0 ? draft.finish() : molecule, added };
+}
