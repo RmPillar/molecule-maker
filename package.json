@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "check-names": "node --experimental-strip-types --no-warnings scripts/check-names.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

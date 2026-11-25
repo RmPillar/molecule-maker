@@ -2,7 +2,7 @@ import type * as OCLModule from "openchemlib";
 import type { ElementSymbol } from "../core/elements";
 import type { Layout } from "../core/layout/layout";
 import { vec3 } from "../core/layout/vec";
-import type { Molecule } from "../core/molecule";
+import type { Atom, Bond, BondOrder, Molecule } from "../core/molecule";
 
 // Pure functions over an OpenChemLib instance, shared by the worker and tests
 
@@ -20,6 +20,13 @@ const ATOMIC_NUMBERS: Record<ElementSymbol, number> = {
   Br: 35,
   I: 53,
 };
+
+const ELEMENT_BY_NUMBER = new Map(
+  Object.entries(ATOMIC_NUMBERS).map(([symbol, number]) => [
+    number,
+    symbol as ElementSymbol,
+  ]),
+);
 
 // Fixed seed so the same molecule always gets the same shape
 const CONFORMER_SEED = 42;
@@ -95,4 +102,41 @@ export function realisticLayout(ocl: OCL, molecule: Molecule): Layout | null {
   }
 
   return layout.size === molecule.atoms.length ? layout : null;
+}
+
+/**
+ * Converts an OpenChemLib molecule (e.g. parsed from SMILES) into ours.
+ * Aromatic rings arrive in a Kekulé form. Implicit hydrogens stay implicit,
+ * as empty slots. Throws for elements or charges the editor can't represent.
+ */
+export function fromOclMolecule(mol: OCLModule.Molecule): Molecule {
+  const atoms: Atom[] = [];
+  for (let i = 0; i < mol.getAllAtoms(); i++) {
+    const element = ELEMENT_BY_NUMBER.get(mol.getAtomicNo(i));
+    if (!element || mol.getAtomCharge(i) !== 0) {
+      throw new Error(`Unsupported atom ${mol.getAtomLabel(i)}`);
+    }
+    atoms.push({ id: i + 1, element });
+  }
+
+  let nextId = atoms.length + 1;
+  const bonds: Bond[] = [];
+  for (let b = 0; b < mol.getAllBonds(); b++) {
+    const order = mol.getBondOrder(b);
+    if (order < 1 || order > 3) {
+      throw new Error(`Unsupported bond order ${order}`);
+    }
+    bonds.push({
+      id: nextId++,
+      a: mol.getBondAtom(0, b) + 1,
+      b: mol.getBondAtom(1, b) + 1,
+      order: order as BondOrder,
+    });
+  }
+
+  return { atoms, bonds, nextId };
+}
+
+export function moleculeFromSmiles(ocl: OCL, smiles: string): Molecule {
+  return fromOclMolecule(ocl.Molecule.fromSmiles(smiles));
 }

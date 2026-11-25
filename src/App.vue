@@ -10,6 +10,7 @@ import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
 import EmptyState from "./ui/EmptyState.vue";
 import FloatingPanel from "./ui/FloatingPanel.vue";
+import InfoPanel from "./ui/InfoPanel.vue";
 import PopTransition from "./ui/PopTransition.vue";
 import TopBar from "./ui/TopBar.vue";
 import { connectScene } from "./ui/useSceneSync";
@@ -82,5 +83,9 @@ onBeforeUnmount(() => {
 
   <PopTransition>
     <EmptyState v-if="molecule.isEmpty" />
+  </PopTransition>
+
+  <PopTransition>
+    <InfoPanel v-if="!molecule.isEmpty" />
   </PopTransition>
 </template>

@@ -235,4 +235,18 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
   3D embedding or force field). OpenChemLib has a conformer generator and MMFF94, is pure
   JavaScript (~1.1 MB + 1.35 MB of force-field tables vs RDKit's 7.4 MB WASM) and also covers
   canonical SMILES, so it replaces RDKit entirely.
+- **Naming conventions (phase 6):** the local namer follows the IUPAC 2013 recommendations for
+  preferred names: rings are senior to chains, the longest chain beats the most multiple bonds
+  (so `=CH2` branches become "methylidene"), substituent chains are numbered from the longest
+  chain ("propan-2-yl", not "1-methylethyl"), locants are cited except where only one position is
+  possible, and the retained names formic/acetic/benzoic acid, formaldehyde, acetaldehyde,
+  benzaldehyde, formonitrile, acetonitrile, benzonitrile, phenol and aniline are used. 191 of 220
+  fixtures match PubChem exactly; the other 29 differ only by PubChem using trivial names
+  (toluene, styrene…) or older locant conventions ("2-chloroethanol"), recorded in the fixtures.
+- **Namer gaps (phase 6):** returns null for heteroatom rings, fused/bridged/spiro rings, ring
+  assemblies (biphenyl), esters, amides, acyl halides, imines, peroxides, aroyl substituents,
+  N-substituted polyamines and phosphorus. Three or more acid groups on a chain get
+  "carboxy" prefixes rather than the preferred "…tricarboxylic acid" form (citric acid).
+- **Info panel (phase 6):** the name, molecular formula (Hill order) and molar mass are shown
+  in a panel now; phase 7 adds the PubChem details to it.
 - **Hosting:** deferred; likely Vercel later (static Vite build, no server needed).
