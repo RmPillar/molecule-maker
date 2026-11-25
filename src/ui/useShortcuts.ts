@@ -1,0 +1,39 @@
+import { onBeforeUnmount, onMounted } from "vue";
+import { useInteractionStore } from "../stores/interaction";
+
+/** Global keys: undo/redo, Escape to close or cancel, Delete to remove */
+export function useShortcuts() {
+  const interaction = useInteractionStore();
+
+  function onKeyDown(event: KeyboardEvent) {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("input, textarea, [contenteditable]")) {
+      return;
+    }
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+
+    if (mod && key === "z") {
+      event.preventDefault();
+      if (event.shiftKey) {
+        interaction.redo();
+      } else {
+        interaction.undo();
+      }
+    } else if (mod && key === "y") {
+      event.preventDefault();
+      interaction.redo();
+    } else if (key === "escape") {
+      interaction.cancel();
+    } else if (
+      (key === "delete" || key === "backspace") &&
+      interaction.state.kind === "atom"
+    ) {
+      event.preventDefault();
+      interaction.removeAtom();
+    }
+  }
+
+  onMounted(() => window.addEventListener("keydown", onKeyDown));
+  onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
+}

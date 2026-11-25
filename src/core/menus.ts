@@ -1,0 +1,139 @@
+import {
+  checkAddAtom,
+  checkAddRing,
+  checkBondOrder,
+  setBondOrder,
+  type Availability,
+} from "./edits";
+import { ELEMENTS, ELEMENT_ORDER, type ElementSymbol } from "./elements";
+import {
+  freeSlots,
+  getAtom,
+  getBond,
+  usedSlots,
+  type AtomId,
+  type BondId,
+  type BondOrder,
+  type Molecule,
+} from "./molecule";
+import { RING_ORDER, RING_TEMPLATES, type RingKind } from "./rings";
+
+// Plain data for the menus, so availability rules are testable without Vue
+
+export interface ElementOption {
+  readonly symbol: ElementSymbol;
+  readonly name: string;
+  readonly color: number;
+  readonly availability: Availability;
+}
+
+export interface RingOption {
+  readonly kind: RingKind;
+  readonly name: string;
+  readonly size: number;
+  readonly aromatic: boolean;
+  readonly availability: Availability;
+}
+
+export interface AtomMenuModel {
+  readonly atomId: AtomId;
+  readonly element: ElementSymbol;
+  readonly name: string;
+  readonly color: number;
+  readonly usedSlots: number;
+  readonly valence: number;
+  /** Whether anything at all can be added */
+  readonly add: Availability;
+  readonly elements: readonly ElementOption[];
+  readonly rings: readonly RingOption[];
+}
+
+export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
+  const { element } = getAtom(molecule, atomId);
+  const info = ELEMENTS[element];
+  const add = checkAddAtom(molecule, atomId);
+
+  return {
+    atomId,
+    element,
+    name: info.name,
+    color: info.color,
+    usedSlots: usedSlots(molecule, atomId),
+    valence: info.valence,
+    add,
+    elements: elementOptions(() => add),
+    rings: RING_ORDER.map((kind) => ({
+      kind,
+      name: RING_TEMPLATES[kind].name,
+      size: RING_TEMPLATES[kind].bondOrders.length,
+      aromatic: kind === "benzene",
+      availability: checkAddRing(molecule, atomId),
+    })),
+  };
+}
+
+/** Every element, with availability decided by `check` */
+export function elementOptions(
+  check: (symbol: ElementSymbol) => Availability = () => ({ ok: true }),
+): ElementOption[] {
+  return ELEMENT_ORDER.map((symbol) => ({
+    symbol,
+    name: ELEMENTS[symbol].name,
+    color: ELEMENTS[symbol].color,
+    availability: check(symbol),
+  }));
+}
+
+const ORDER_NAMES: Record<BondOrder, string> = {
+  1: "Single",
+  2: "Double",
+  3: "Triple",
+};
+
+export interface BondOption {
+  readonly order: BondOrder;
+  readonly name: string;
+  readonly current: boolean;
+  readonly availability: Availability;
+  /** Hydrogens that would be removed to make room */
+  readonly removesHydrogens: number;
+}
+
+export interface BondMenuModel {
+  readonly bondId: BondId;
+  /** e.g. "C–O" */
+  readonly label: string;
+  readonly orderName: string;
+  readonly options: readonly BondOption[];
+}
+
+export function bondMenu(molecule: Molecule, bondId: BondId): BondMenuModel {
+  const bond = getBond(molecule, bondId);
+  const ends = [bond.a, bond.b].map((id) => getAtom(molecule, id).element);
+
+  return {
+    bondId,
+    label: ends.join("–"),
+    orderName: ORDER_NAMES[bond.order],
+    options: ([1, 2, 3] as const).map((order) => {
+      const availability = checkBondOrder(molecule, bondId, order);
+      return {
+        order,
+        name: ORDER_NAMES[order],
+        current: order === bond.order,
+        availability,
+        removesHydrogens:
+          availability.ok && order > bond.order
+            ? setBondOrder(molecule, bondId, order).removed.length
+            : 0,
+      };
+    }),
+  };
+}
+
+/** Empty slots that Fill H would fill (hydrogens themselves are skipped) */
+export function fillableSlots(molecule: Molecule): number {
+  return molecule.atoms
+    .filter((atom) => atom.element !== "H")
+    .reduce((sum, atom) => sum + freeSlots(molecule, atom.id), 0);
+}

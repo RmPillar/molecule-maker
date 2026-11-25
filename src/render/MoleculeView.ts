@@ -10,15 +10,13 @@ import {
   type BondId,
   type Molecule,
 } from "../core/molecule";
+import {
+  sameTarget,
+  type FragmentPreview,
+  type PickTarget,
+} from "../core/selection";
 import { bondCylinders } from "./bondGeometry";
-import { displayRadius, Materials } from "./materials";
-
-export type PickTarget =
-  | { readonly kind: "atom"; readonly id: AtomId }
-  | { readonly kind: "bond"; readonly id: BondId };
-
-export const sameTarget = (a: PickTarget | null, b: PickTarget | null) =>
-  a?.kind === b?.kind && a?.id === b?.id;
+import { displayRadius, Materials, type FragmentState } from "./materials";
 
 const MOVE_DURATION = 0.45;
 const POP_DURATION = 0.35;
@@ -54,6 +52,8 @@ export default class MoleculeView {
   private bonds = new Map<BondId, BondVisual>();
   private molecule: Molecule | null = null;
   private hovered: PickTarget | null = null;
+  private selected: PickTarget | null = null;
+  private preview: FragmentPreview | null = null;
 
   // Scratch objects reused every frame
   private start = new THREE.Vector3();
@@ -171,6 +171,21 @@ export default class MoleculeView {
       return;
     }
     this.hovered = target;
+    this.refreshHighlight();
+  }
+
+  /** The atom or bond whose menu is open stays lit while the pointer is away */
+  setSelected(target: PickTarget | null) {
+    if (sameTarget(target, this.selected)) {
+      return;
+    }
+    this.selected = target;
+    this.refreshHighlight();
+  }
+
+  /** Tints each remaining piece while the user chooses one to keep */
+  setFragmentPreview(preview: FragmentPreview | null) {
+    this.preview = preview;
     this.refreshHighlight();
   }
 
@@ -295,18 +310,62 @@ export default class MoleculeView {
   }
 
   private refreshHighlight() {
+    const { materials, preview } = this;
+    const fragmentOf = new Map<AtomId, number>();
+    preview?.fragments.forEach((fragment, index) => {
+      for (const id of fragment) {
+        fragmentOf.set(id, index);
+      }
+    });
+    const removing = new Set(preview?.removing);
+    const fragmentState = (index: number): FragmentState => {
+      const active = preview?.active ?? null;
+      if (active === null) {
+        return "normal";
+      }
+      return active === index ? "active" : "dimmed";
+    };
+    const lit = (target: PickTarget) =>
+      sameTarget(target, this.hovered) || sameTarget(target, this.selected);
+
     for (const [id, visual] of this.atoms) {
-      const lit = this.hovered?.kind === "atom" && this.hovered.id === id;
-      visual.mesh.material = lit
-        ? this.materials.atomHighlight(visual.element)
-        : this.materials.atom(visual.element);
+      const { element } = visual;
+      const fragment = fragmentOf.get(id);
+
+      if (!preview) {
+        visual.mesh.material = lit({ kind: "atom", id })
+          ? materials.atomHighlight(element)
+          : materials.atom(element);
+      } else if (fragment !== undefined) {
+        visual.mesh.material = materials.fragmentAtom(
+          element,
+          fragment,
+          fragmentState(fragment),
+        );
+      } else {
+        visual.mesh.material = removing.has(id)
+          ? materials.removalAtom(element)
+          : materials.atom(element);
+      }
     }
+
     for (const [id, visual] of this.bonds) {
-      const lit = this.hovered?.kind === "bond" && this.hovered.id === id;
+      const { a, b } = visual.bond;
+      const fragment = fragmentOf.get(a);
+      let material: THREE.Material;
+
+      if (!preview) {
+        material = lit({ kind: "bond", id })
+          ? materials.bondHighlight
+          : materials.bond;
+      } else if (fragment !== undefined && fragment === fragmentOf.get(b)) {
+        material = materials.fragmentBond(fragment, fragmentState(fragment));
+      } else {
+        material = materials.removalBond;
+      }
+
       for (const strand of visual.strands) {
-        strand.material = lit
-          ? this.materials.bondHighlight
-          : this.materials.bond;
+        strand.material = material;
       }
     }
   }

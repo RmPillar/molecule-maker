@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import type Experience from "../src/render/Experience";
 import type { SelectEvent } from "../src/render/Picking";
+import "./helpers";
 
 declare global {
   interface Window {
-    experience?: Experience;
     selections?: SelectEvent[];
   }
 }
