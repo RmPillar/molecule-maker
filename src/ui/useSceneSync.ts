@@ -4,6 +4,7 @@ import { chemClient } from "../chem/services";
 import { besideLayout, type Layout } from "../core/layout/layout";
 import { layoutSimple } from "../core/layout/simple";
 import type { Molecule } from "../core/molecule";
+import { bondLengths } from "../render/measure";
 import type World from "../render/World";
 import { useDisplayStore } from "../stores/display";
 import { useInteractionStore } from "../stores/interaction";
@@ -26,7 +27,35 @@ export function connectScene(world: World): () => void {
   const chem = chemClient();
 
   let request = 0;
+  let lengthsRequest = 0;
   let first = true;
+
+  /**
+   * Bond lengths from the realistic (MMFF94) shape, whatever mode is shown:
+   * the simple and stick layouts space atoms evenly, not as they really are.
+   * Covalent radii stand in if that shape can't be calculated.
+   */
+  async function refreshLengths() {
+    const token = ++lengthsRequest;
+    if (display.measure === "off") {
+      world.view.setBondLengths(new Map());
+      return;
+    }
+    const parts = [molecule.molecule, interaction.incoming].filter(
+      (part): part is Molecule => part !== null && part.atoms.length > 0,
+    );
+    const measured = await Promise.all(
+      parts.map(async (part) => {
+        const shape = await chem.conformer(part).catch(() => null);
+        return bondLengths(part, shape ?? layoutSimple(part));
+      }),
+    );
+    if (token === lengthsRequest) {
+      world.view.setBondLengths(
+        new Map(measured.flatMap((lengths) => [...lengths])),
+      );
+    }
+  }
 
   async function refresh({ modeChanged = false } = {}) {
     const token = ++request;
@@ -104,6 +133,16 @@ export function connectScene(world: World): () => void {
     watch(
       () => interaction.incoming,
       () => void refresh(),
+    ),
+    watch(
+      () => [molecule.molecule, interaction.incoming, display.measure],
+      () => void refreshLengths(),
+      { immediate: true },
+    ),
+    watch(
+      () => display.measure,
+      (mode) => world.view.setMeasureMode(mode),
+      { immediate: true },
     ),
     watch(
       () => interaction.attachPreview,

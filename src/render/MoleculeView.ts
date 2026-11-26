@@ -21,6 +21,7 @@ import {
   type BondOrder,
   type Molecule,
 } from "../core/molecule";
+import type { MeasureMode } from "../stores/display";
 import {
   sameTarget,
   type AttachPreview,
@@ -45,6 +46,7 @@ import {
   type OutlineState,
   type Paint,
 } from "./materials";
+import { formatLength } from "./measure";
 import {
   bondHiddenInStick,
   hiddenInStick,
@@ -98,6 +100,8 @@ interface BondVisual {
   readonly highlight: HighlightState;
   /** To a hydrogen folded into a label, in the stick style */
   readonly hidden: boolean;
+  /** Its length label, while one is shown */
+  measure: { readonly sprite: THREE.Sprite; readonly text: string } | null;
 }
 
 /** The circle drawn inside an aromatic ring for its delocalised electrons */
@@ -129,6 +133,10 @@ const ringCircle = new THREE.TorusGeometry(1, RING_CIRCLE_TUBE / 0.85, 12, 48);
 const STICK_BACKING_RADIUS = 0.32;
 /** Stick style: a bare corner's (mostly invisible) dot, sized for clicking */
 const STICK_DOT_RADIUS = 0.25;
+/** How far in front of the balls (or a drawing's labels) a length label sits */
+const MEASURE_CLEARANCE = 0.08;
+/** Length labels are drawn last, over the atoms */
+const MEASURE_RENDER_ORDER = 10;
 /**
  * Keeps sphere and cylinder meshes in step with a molecule and its layout.
  * Bonds are recomputed every frame from the (possibly animating) atoms.
@@ -145,6 +153,8 @@ export default class MoleculeView {
   private selected: PickTarget | null = null;
   private preview: FragmentPreview | null = null;
   private attach: AttachPreview | null = null;
+  private measureMode: MeasureMode = "off";
+  private lengths: ReadonlyMap<BondId, number> = new Map();
 
   // Scratch objects reused every frame
   private start = new THREE.Vector3();
@@ -328,6 +338,33 @@ export default class MoleculeView {
         strand.scale.set(c.radius * grow, length, c.radius * grow);
       });
     }
+    this.placeMeasures();
+  }
+
+  /**
+   * Sits each length label on its bond's middle, in front of both ends'
+   * balls so they don't cut into it
+   */
+  private placeMeasures() {
+    for (const { bond, measure } of this.bonds.values()) {
+      const a = this.atoms.get(bond.a);
+      const b = this.atoms.get(bond.b);
+      if (!measure || !a || !b) {
+        continue;
+      }
+      const clearance =
+        this.style === "stick"
+          ? STICK_BACKING_RADIUS
+          : Math.max(displayRadius(a.element), displayRadius(b.element));
+      measure.sprite.position
+        .set(
+          (a.position.x + b.position.x) / 2,
+          (a.position.y + b.position.y) / 2,
+          (a.position.z + b.position.z) / 2,
+        )
+        .addScaledVector(this.towardCamera, clearance + MEASURE_CLEARANCE);
+      measure.sprite.scale.setScalar(Math.min(a.grow.value, b.grow.value));
+    }
   }
 
   /** Fits each ring circle to its (possibly moving) atoms */
@@ -462,6 +499,27 @@ export default class MoleculeView {
   setAttachPreview(preview: AttachPreview | null) {
     this.attach = preview;
     this.refreshHighlight();
+  }
+
+  /** Which bonds show their length: none, the one pointed at, or all */
+  setMeasureMode(mode: MeasureMode) {
+    this.measureMode = mode;
+    this.refreshMeasures();
+  }
+
+  /** The lengths to label bonds with, in ångströms */
+  setBondLengths(lengths: ReadonlyMap<BondId, number>) {
+    this.lengths = lengths;
+    this.refreshMeasures();
+  }
+
+  /** The label text on each bond currently showing its length (for tests) */
+  shownMeasures(): Map<BondId, string> {
+    return new Map(
+      [...this.bonds.values()]
+        .filter((visual) => visual.measure)
+        .map((visual) => [visual.bond.id, visual.measure!.text]),
+    );
   }
 
   /** Radius of a sphere around the origin enclosing every atom's target position */
@@ -681,12 +739,23 @@ export default class MoleculeView {
       return mesh;
     });
     this.group.add(group);
-    return { bond, drawnOrder, group, strands, highlight, hidden };
+    return {
+      bond,
+      drawnOrder,
+      group,
+      strands,
+      highlight,
+      hidden,
+      measure: null,
+    };
   }
 
   private removeBond(visual: BondVisual) {
     gsap.killTweensOf(visual.highlight);
     this.group.remove(visual.group);
+    if (visual.measure) {
+      this.group.remove(visual.measure.sprite);
+    }
     this.bonds.delete(visual.bond.id);
   }
 
@@ -834,6 +903,42 @@ export default class MoleculeView {
     }
   }
 
+  /**
+   * Adds, updates or removes length labels: on every drawn bond, or only
+   * the one hovered or selected
+   */
+  private refreshMeasures() {
+    for (const [id, visual] of this.bonds) {
+      const length = this.lengths.get(id);
+      const target: PickTarget = { kind: "bond", id };
+      const wanted =
+        length !== undefined &&
+        !visual.hidden &&
+        (this.measureMode === "all" ||
+          (this.measureMode === "hover" &&
+            (sameTarget(target, this.hovered) ||
+              sameTarget(target, this.selected))));
+      const text = wanted ? formatLength(length) : null;
+      if (text === (visual.measure?.text ?? null)) {
+        continue;
+      }
+      if (visual.measure) {
+        this.group.remove(visual.measure.sprite);
+        visual.measure = null;
+      }
+      if (text) {
+        const sprite = new THREE.Sprite(this.materials.measure(text));
+        // After the molecule, which it's drawn over
+        sprite.renderOrder = MEASURE_RENDER_ORDER;
+        // Never picked; clicks go to the bond underneath
+        sprite.raycast = () => {};
+        this.group.add(sprite);
+        visual.measure = { sprite, text };
+      }
+    }
+    this.placeMeasures();
+  }
+
   private refreshHighlight() {
     const { preview } = this;
     const fragmentOf = new Map<AtomId, number>();
@@ -911,6 +1016,8 @@ export default class MoleculeView {
       }
       this.paintBond(visual, paint);
     }
+
+    this.refreshMeasures();
 
     // A ring's circle takes on its bonds' look (tinted when choosing a side)
     for (const ring of this.rings.values()) {

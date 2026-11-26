@@ -30,6 +30,7 @@ describe("ToolBar", () => {
       "Library",
       "Fit to view",
       "Display mode",
+      "Bond lengths",
       "Theme",
       "Undo",
       "Redo",

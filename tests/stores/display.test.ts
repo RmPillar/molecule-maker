@@ -70,4 +70,13 @@ describe("display store", () => {
     display.systemDark = true;
     expect(display.resolvedTheme).toBe("light");
   });
+
+  it("hides bond lengths until asked", () => {
+    const display = useDisplayStore();
+    expect(display.measure).toBe("off");
+
+    display.setMeasure("all");
+
+    expect(display.measure).toBe("all");
+  });
 });

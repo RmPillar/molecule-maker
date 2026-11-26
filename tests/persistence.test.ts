@@ -186,3 +186,14 @@ describe("theme preference", () => {
     expect(readPrefs(storage).theme).toBeUndefined();
   });
 });
+
+describe("bond length preference", () => {
+  it("keeps a valid setting and drops anything else", () => {
+    const storage = memoryStorage();
+    writePrefs({ measure: "hover" }, storage);
+    expect(readPrefs(storage).measure).toBe("hover");
+
+    storage.setItem("molecule-maker:prefs", JSON.stringify({ measure: "on" }));
+    expect(readPrefs(storage).measure).toBeUndefined();
+  });
+});

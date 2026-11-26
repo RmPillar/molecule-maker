@@ -9,6 +9,9 @@ export const DISPLAY_MODES: readonly DisplayMode[] = [
   "realistic",
   "stick",
 ];
+/** Which bonds are labelled with their length */
+export type MeasureMode = "off" | "hover" | "all";
+export const MEASURE_MODES: readonly MeasureMode[] = ["off", "hover", "all"];
 /** "auto" follows the browser or system setting */
 export type Theme = "light" | "dark" | "auto";
 
@@ -22,6 +25,7 @@ export const useDisplayStore = defineStore("display", () => {
   /** Whether the info panel shows its details, or just name and formula */
   const infoOpen = ref(true);
   const theme = ref<Theme>("auto");
+  const measure = ref<MeasureMode>("off");
   const systemDark = ref(false);
   /** The theme actually shown, with "auto" settled */
   const resolvedTheme = computed<ResolvedTheme>(() =>
@@ -61,6 +65,10 @@ export const useDisplayStore = defineStore("display", () => {
     theme.value = next;
   }
 
+  function setMeasure(next: MeasureMode) {
+    measure.value = next;
+  }
+
   function requestFit() {
     fitRequests.value++;
   }
@@ -70,11 +78,13 @@ export const useDisplayStore = defineStore("display", () => {
     status,
     infoOpen,
     theme,
+    measure,
     systemDark,
     resolvedTheme,
     fitRequests,
     setMode,
     setTheme,
+    setMeasure,
     toggle,
     setInfoOpen,
     requestFit,

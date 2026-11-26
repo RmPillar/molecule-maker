@@ -4,6 +4,7 @@ import { fillableSlots } from "../core/menus";
 import {
   useDisplayStore,
   type DisplayMode,
+  type MeasureMode,
   type Theme,
 } from "../stores/display";
 import { useInteractionStore } from "../stores/interaction";
@@ -43,6 +44,23 @@ const modes: Choice<DisplayMode>[] = [
 ];
 const modeLabel = computed(
   () => modes.find((option) => option.value === display.mode)!.label,
+);
+
+const measures: Choice<MeasureMode>[] = [
+  { value: "off", label: "Off" },
+  {
+    value: "hover",
+    label: "On hover",
+    hint: "Point at a bond to see its length",
+  },
+  {
+    value: "all",
+    label: "Always",
+    hint: "Label every bond with its length",
+  },
+];
+const measureLabel = computed(
+  () => measures.find((option) => option.value === display.measure)!.label,
 );
 
 const themes: Choice<Theme>[] = [
@@ -236,6 +254,29 @@ const shapeBusy = computed(
           }}
         </span>
       </template>
+    </ToolChoice>
+    <ToolChoice
+      label="Bond lengths"
+      :hint="`Bond lengths: ${measureLabel}`"
+      :options="measures"
+      :model-value="display.measure"
+      @update:model-value="display.setMeasure"
+    >
+      <!-- A ruler, lit while lengths are shown -->
+      <svg
+        viewBox="0 0 20 20"
+        class="h-5 w-5"
+        :class="{ 'text-sky-300': display.measure !== 'off' }"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M2.9 13.5 13.5 2.9l3.6 3.6L6.5 17.1z" />
+        <path d="m6 10.4 1.6 1.6M8.3 8.1l1 1M10.6 5.8l1.6 1.6M12.9 3.5l1 1" />
+      </svg>
     </ToolChoice>
     <ToolChoice
       label="Theme"

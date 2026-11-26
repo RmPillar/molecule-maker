@@ -453,6 +453,47 @@ export class Materials {
     }) as THREE.SpriteNodeMaterial;
   }
 
+  /**
+   * A bond length label ("1.54 Å"): a pill of background with the text in
+   * the line colour, a constant `MEASURE_PX` tall on screen
+   */
+  measure(text: string): THREE.SpriteNodeMaterial {
+    return this.get(`measure:${text}`, () => {
+      const { canvas, aspect } = badgeCanvas(text, {
+        font: "600 38px system-ui, sans-serif",
+        border: 4,
+      });
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.NoColorSpace;
+      this.textures.set(`measure:${text}`, map);
+
+      // Drawn over everything, so atoms in front never hide a length
+      const material = new THREE.SpriteNodeMaterial({
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      });
+      material.sizeAttenuation = false;
+      material.scaleNode = vec2(MEASURE_PX * aspect, MEASURE_PX)
+        .mul(2)
+        .mul(screenDPR)
+        .div(screenSize.y.mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y));
+      const sample = texture(map);
+      // A faint rim of line colour, so the pill reads over bonds and balls
+      material.colorNode = mix(
+        mix(
+          mix(palette.background, palette.line, 0.35),
+          palette.background,
+          sample.r,
+        ),
+        palette.line,
+        sample.g,
+      );
+      material.opacityNode = sample.a;
+      return material;
+    }) as THREE.SpriteNodeMaterial;
+  }
+
   get bond() {
     return this.get("bond", () =>
       surface(palette.bond, { highlightable: true }),
@@ -599,16 +640,22 @@ export class Materials {
 
 /** Charge badge height in CSS pixels */
 export const BADGE_PX = 19;
+/** Bond length label height in CSS pixels */
+export const MEASURE_PX = 22;
 
 /**
  * Draws a badge's shape as a mask: alpha is the whole pill, red the part
  * inside its outline, green the label. Colours are applied in the shader so
  * they can follow the theme.
  */
-function badgeCanvas(label: string) {
+function badgeCanvas(
+  label: string,
+  {
+    font = `800 ${label.length > 1 ? 44 : 60}px system-ui, sans-serif`,
+    border = 6,
+  }: { font?: string; border?: number } = {},
+) {
   const height = 64;
-  const border = 6;
-  const font = `800 ${label.length > 1 ? 44 : 60}px system-ui, sans-serif`;
   const measure = document.createElement("canvas").getContext("2d")!;
   measure.font = font;
   const width = Math.max(

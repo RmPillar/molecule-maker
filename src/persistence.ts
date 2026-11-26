@@ -1,6 +1,12 @@
 import type { Molecule } from "./core/molecule";
 import { parseMoleculeFile, serialise } from "./core/serialise";
-import { DISPLAY_MODES, type DisplayMode, type Theme } from "./stores/display";
+import {
+  DISPLAY_MODES,
+  MEASURE_MODES,
+  type DisplayMode,
+  type MeasureMode,
+  type Theme,
+} from "./stores/display";
 import { safeLocalStorage } from "./storage";
 
 // The current molecule and display preferences survive a page refresh.
@@ -15,6 +21,7 @@ export interface Prefs {
   displayMode?: DisplayMode;
   infoOpen?: boolean;
   theme?: Theme;
+  measure?: MeasureMode;
 }
 
 export function readAutosave(storage = safeLocalStorage()): Molecule | null {
@@ -61,6 +68,9 @@ export function readPrefs(storage = safeLocalStorage()): Prefs {
       stored.theme === "auto"
     ) {
       prefs.theme = stored.theme;
+    }
+    if (MEASURE_MODES.includes(stored.measure!)) {
+      prefs.measure = stored.measure;
     }
     return prefs;
   } catch {
