@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMolecule } from "../../src/core/molecule";
 
+const diagram = vi.fn();
 vi.mock("../../src/chem/services", () => ({
-  chemClient: () => ({ smiles: () => new Promise(() => {}) }),
+  chemClient: () => ({ smiles: () => new Promise(() => {}), diagram }),
   pubchemClient: () => ({ lookup: () => new Promise(() => {}) }),
 }));
 
@@ -21,7 +22,6 @@ const compound = {
     source: "ChEBI",
     url: "https://example.org",
   },
-  imageUrl: "https://example.org/702.png",
   pageUrl: "https://pubchem.ncbi.nlm.nih.gov/compound/702",
 };
 
@@ -64,7 +64,6 @@ describe("InfoPanel", () => {
     expect(section().get('[data-testid="compound-title"]').text()).toBe(
       "Ethanol",
     );
-    expect(section().get("img").attributes("src")).toBe(compound.imageUrl);
     expect(section().get('a[href*="compound/702"]').attributes("target")).toBe(
       "_blank",
     );
@@ -100,5 +99,25 @@ describe("InfoPanel", () => {
     expect(
       wrapper.get("#info-details").find('[data-testid="formula"]').exists(),
     ).toBe(false);
+  });
+
+  it("shows our own structure diagram, following the text colour", async () => {
+    diagram.mockResolvedValue({
+      svg: '<svg viewBox="0 0 80 40"><line stroke="currentColor" /></svg>',
+      width: 80,
+      height: 40,
+    });
+    useMoleculeStore().reset(createMolecule("C"));
+    const wrapper = mount(InfoPanel);
+    await flushPromises();
+
+    const figure = wrapper.get('[data-testid="structure-diagram"]');
+    expect(figure.attributes("role")).toBe("img");
+    expect(figure.attributes("aria-label")).toBe(
+      "Structure diagram of methane",
+    );
+    expect(figure.find("svg").exists()).toBe(true);
+    // No PubChem image any more
+    expect(wrapper.find("img").exists()).toBe(false);
   });
 });

@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from "vitest";
 import * as OCL from "openchemlib";
-import { canonicalSmiles, realisticLayout } from "../../src/chem/chemistry";
+import {
+  canonicalSmiles,
+  realisticLayout,
+  structureDiagram,
+} from "../../src/chem/chemistry";
 import { distance, dot, normalize, sub } from "../../src/core/layout/vec";
 import {
   EMPTY_MOLECULE,
@@ -117,5 +121,45 @@ describe("realisticLayout", () => {
   it("handles single atoms and empty molecules", () => {
     expect(layoutOf(createMolecule("C")).size).toBe(1);
     expect(realisticLayout(OCL, EMPTY_MOLECULE)!.size).toBe(0);
+  });
+});
+
+describe("structureDiagram", () => {
+  it("draws a scalable, theme-coloured skeletal formula", () => {
+    const ethanol = new Builder("C");
+    ethanol.add(ethanol.add(1), "O");
+    const drawn = structureDiagram(OCL, ethanol.fill().molecule)!;
+
+    expect(drawn.svg).toMatch(/^<svg [^>]*viewBox="/);
+    // Scalable: no fixed size on the root element
+    expect(drawn.svg).not.toMatch(/^<svg [^>]*width=/);
+    expect(drawn.width).toBeGreaterThan(0);
+    expect(drawn.height).toBeGreaterThan(0);
+    // Black follows the theme; hydrogens appear as labels, not atoms
+    expect(drawn.svg).not.toContain("rgb(0,0,0)");
+    expect(drawn.svg).toContain("currentColor");
+    expect(drawn.svg).toContain(">O</text>");
+    expect(drawn.svg).not.toContain('class="event"');
+  });
+
+  it("leaves out stereochemistry notes and gives each drawing its own id", () => {
+    // Alanine: its middle carbon is a stereocentre we don't model
+    const alanine = new Builder("C");
+    alanine.add(1, "N");
+    alanine.add(1);
+    const carboxyl = alanine.add(1);
+    alanine.order(carboxyl, alanine.add(carboxyl, "O"), 2);
+    alanine.add(carboxyl, "O");
+    const first = structureDiagram(OCL, alanine.molecule)!;
+    const second = structureDiagram(OCL, alanine.molecule)!;
+
+    expect(first.svg).not.toContain("chirality");
+    expect(first.svg.match(/id="([^"]+)"/)![1]).not.toBe(
+      second.svg.match(/id="([^"]+)"/)![1],
+    );
+  });
+
+  it("is empty for an empty molecule", () => {
+    expect(structureDiagram(OCL, EMPTY_MOLECULE)).toBeNull();
   });
 });

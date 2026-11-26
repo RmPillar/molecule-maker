@@ -86,7 +86,7 @@ describe("saved store", () => {
       details: { name: "methane", description: "" },
     });
 
-    expect(saved.submit({ name: "Marsh gas", description: "Bubbles" })).toBe(
+    expect(saved.submit({ name: "Marsh gas", description: "Bubbles" }).ok).toBe(
       true,
     );
     expect(saved.editor).toBeNull();
@@ -123,5 +123,39 @@ describe("saved store", () => {
     // An empty name falls back to the formula
     saved.update(id, { name: " ", description: "" });
     expect(saved.molecules[0]!.name).toBe("H2O");
+  });
+
+  it("overwrites a saved molecule's structure, keeping its details", () => {
+    const saved = useSavedStore();
+    const id = saved.save(createMolecule("C"), {
+      name: "My gas",
+      description: "Mine",
+    })!;
+    saved.save(createMolecule("O"));
+    const ethane = new Builder("C");
+    ethane.add(1);
+
+    expect(saved.overwrite(id, ethane.molecule)).toBe(true);
+    expect(saved.molecules[0]).toMatchObject({
+      id,
+      name: "My gas",
+      description: "Mine",
+      formula: "C2H6",
+    });
+    expect(saved.molecules).toHaveLength(2);
+    expect(saved.overwrite("missing", ethane.molecule)).toBe(false);
+  });
+
+  it("runs a follow-on step only after a successful save", () => {
+    const saved = useSavedStore();
+    let ran = 0;
+    saved.startSaving(createMolecule("C"), "methane", { then: () => ran++ });
+    saved.cancelEditing();
+    expect(ran).toBe(0);
+
+    saved.startSaving(createMolecule("C"), "methane", { then: () => ran++ });
+    const { savedId } = saved.submit({ name: "methane", description: "" });
+    expect(ran).toBe(1);
+    expect(savedId).toBe(saved.molecules[0]!.id);
   });
 });

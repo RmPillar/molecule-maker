@@ -16,12 +16,14 @@ import { useInteractionStore } from "./stores/interaction";
 import { useLibraryStore } from "./stores/library";
 import { useMoleculeStore } from "./stores/molecule";
 import { useSavedStore } from "./stores/saved";
+import { useSessionStore } from "./stores/session";
 import AtomMenu from "./ui/AtomMenu.vue";
 import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
 import DialogTransition from "./ui/DialogTransition.vue";
 import LibraryDialog from "./ui/LibraryDialog.vue";
 import SaveDialog from "./ui/SaveDialog.vue";
+import UnsavedDialog from "./ui/UnsavedDialog.vue";
 import StartScreen from "./ui/StartScreen.vue";
 import ToolBar from "./ui/ToolBar.vue";
 import ToastHost from "./ui/ToastHost.vue";
@@ -41,6 +43,7 @@ let disconnect: (() => void) | null = null;
 
 const library = useLibraryStore();
 const saved = useSavedStore();
+const session = useSessionStore();
 
 // Restore before the first render, so the start screen never flashes up
 // ahead of a saved molecule. A ?demo=… URL (development only) wins.
@@ -48,6 +51,7 @@ const demo = import.meta.env.DEV ? demoFromUrl() : undefined;
 restoreSession({ molecule: !demo });
 if (demo) {
   molecule.reset(demo);
+  useSessionStore().track({ kind: "new" });
 }
 
 useShortcuts();
@@ -99,6 +103,11 @@ watch([toolbarRect, panelRect], (_, [, previousPanel]) =>
 const TOOLBAR_GAP = 16;
 const bannerStyle = computed(() => ({
   top: `${(toolbarRect.value?.bottom ?? 0) + TOOLBAR_GAP}px`,
+}));
+// The start screen fills the space below the toolbar; its own padding gives
+// the same gap above and below it
+const startScreenStyle = computed(() => ({
+  top: `${toolbarRect.value?.bottom ?? 0}px`,
 }));
 
 // The info panel matches the toolbar's width
@@ -172,11 +181,15 @@ onBeforeUnmount(() => {
   </PopTransition>
 
   <PopTransition>
-    <StartScreen v-if="molecule.isEmpty" />
+    <StartScreen v-if="molecule.isEmpty" :style="startScreenStyle" />
   </PopTransition>
 
   <DialogTransition>
     <LibraryDialog v-if="library.isOpen" />
+  </DialogTransition>
+
+  <DialogTransition>
+    <UnsavedDialog v-if="session.asking" />
   </DialogTransition>
 
   <DialogTransition>

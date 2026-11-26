@@ -11,6 +11,7 @@ vi.mock("../../src/chem/services", () => ({
 const { useFileActions } = await import("../../src/ui/useFileActions");
 const { useMoleculeStore } = await import("../../src/stores/molecule");
 const { useSavedStore } = await import("../../src/stores/saved");
+const { useSessionStore } = await import("../../src/stores/session");
 
 describe("useFileActions", () => {
   beforeEach(() => {
@@ -21,6 +22,8 @@ describe("useFileActions", () => {
   it("starts a new molecule as an undoable step", () => {
     const molecule = useMoleculeStore();
     molecule.reset(createMolecule("N"));
+    // Unchanged since it was started, so there's nothing to save
+    useSessionStore().track({ kind: "new" });
 
     useFileActions().newMolecule();
     expect(molecule.isEmpty).toBe(true);
@@ -61,5 +64,22 @@ describe("useFileActions", () => {
       details: { name: "propan-2-ol", description: "" },
     });
     expect(useSavedStore().molecules).toEqual([]);
+  });
+
+  it("asks before starting again when there are unsaved changes", () => {
+    const molecule = useMoleculeStore();
+    const session = useSessionStore();
+    molecule.reset(createMolecule("N"));
+    session.track({ kind: "new" });
+    molecule.addAtom(1, "C");
+
+    useFileActions().newMolecule();
+    expect(session.asking).toBe(true);
+    expect(molecule.isEmpty).toBe(false);
+
+    useFileActions().startOver();
+    expect(session.asking).toBe(false);
+    expect(molecule.isEmpty).toBe(true);
+    expect(session.origin).toEqual({ kind: "new" });
   });
 });

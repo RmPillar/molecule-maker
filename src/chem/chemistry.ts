@@ -56,6 +56,57 @@ export function toOclMolecule(
   return mol;
 }
 
+/** A 2D structure drawing, sized to the molecule at its natural scale */
+export interface StructureDiagram {
+  /** SVG markup with a viewBox but no fixed size, so it can be scaled */
+  readonly svg: string;
+  /** Natural size in CSS pixels */
+  readonly width: number;
+  readonly height: number;
+}
+
+let diagramCount = 0;
+
+/**
+ * A skeletal-formula drawing of the molecule (carbons as corners, hydrogens
+ * implied), laid out by OpenChemLib. Black lines and labels become
+ * `currentColor` so the drawing follows the theme's text colour.
+ */
+export function structureDiagram(
+  ocl: OCL,
+  molecule: Molecule,
+): StructureDiagram | null {
+  if (molecule.atoms.length === 0) {
+    return null;
+  }
+  const mol = toOclMolecule(ocl, molecule);
+  mol.removeExplicitHydrogens();
+  mol.inventCoordinates();
+
+  // Each drawing scopes its styles by id, so ids must differ on one page
+  const id = `structure-${++diagramCount}`;
+  const raw = mol.toSVG(400, 400, id, {
+    autoCrop: true,
+    autoCropMargin: 8,
+    suppressChiralText: true,
+    noStereoProblem: true,
+  });
+
+  const size = raw.match(/width="([\d.]+)px" height="([\d.]+)px"/);
+  const svg = raw
+    // Drop the fixed size; the viewBox keeps the proportions
+    .replace(/ width="[\d.]+px" height="[\d.]+px"/, "")
+    // Invisible hit areas for interactive editors; not needed here
+    .replace(/\n\s*<(line|circle)[^>]*class="event"[^>]*\/>/g, "")
+    .replaceAll("rgb(0,0,0)", "currentColor");
+
+  return {
+    svg,
+    width: size ? Number(size[1]) : 100,
+    height: size ? Number(size[2]) : 100,
+  };
+}
+
 /** Canonical SMILES, with empty slots read as hydrogens */
 export function canonicalSmiles(ocl: OCL, molecule: Molecule): string {
   if (molecule.atoms.length === 0) {

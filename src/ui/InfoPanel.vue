@@ -13,6 +13,8 @@ const lookup = useLookupStore();
 // arrive and when the panel is collapsed. The panel stops growing at the
 // space available; past that the details scroll under the fixed header.
 const RESIZE_DURATION = 0.3;
+/** How much larger than OpenChemLib's natural size the diagram is drawn */
+const DIAGRAM_SCALE = 1.8;
 const details = useTemplateRef<HTMLElement>("details");
 const detailsContent = useTemplateRef<HTMLElement>("detailsContent");
 let sized = false;
@@ -140,6 +142,28 @@ onBeforeUnmount(() => {
     >
       <!-- flow-root keeps child margins inside, so the measured height is right -->
       <div ref="detailsContent" class="flow-root px-4">
+        <!-- Our own 2D drawing, scaled up to fill the space but kept in proportion -->
+        <div
+          v-if="info.diagram"
+          class="mt-3 flex h-36 items-center justify-center rounded-lg bg-white/5 p-2 text-zinc-100"
+          role="img"
+          :aria-label="`Structure diagram of ${info.name ?? 'the molecule'}`"
+          data-testid="structure-diagram"
+        >
+          <!-- Safe: OpenChemLib draws this from our own atoms and bonds; no
+               user-written text goes into it -->
+          <!-- eslint-disable vue/no-v-html -->
+          <div
+            class="diagram max-h-full max-w-full"
+            :style="{
+              width: `${info.diagram.width * DIAGRAM_SCALE}px`,
+              aspectRatio: `${info.diagram.width} / ${info.diagram.height}`,
+            }"
+            v-html="info.diagram.svg"
+          />
+          <!-- eslint-enable vue/no-v-html -->
+        </div>
+
         <p v-if="info.emptySlots > 0" class="mt-2 text-xs text-zinc-500">
           {{ info.emptySlots }} empty
           {{ info.emptySlots === 1 ? "slot is" : "slots are" }}
@@ -164,13 +188,7 @@ onBeforeUnmount(() => {
           </p>
 
           <template v-else-if="lookup.state.status === 'found'">
-            <div class="flex gap-3">
-              <img
-                :src="lookup.state.compound.imageUrl"
-                :alt="`2D structure of ${lookup.state.compound.title}`"
-                class="h-24 w-24 shrink-0 rounded-lg bg-[#f5f5f5] object-contain"
-                loading="lazy"
-              />
+            <div class="flex">
               <div class="min-w-0">
                 <span
                   class="inline-block rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300 ring-1 ring-emerald-400/30"
@@ -245,3 +263,11 @@ onBeforeUnmount(() => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.diagram :deep(svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+</style>

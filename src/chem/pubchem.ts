@@ -14,7 +14,6 @@ export interface Compound {
     readonly source: string;
     readonly url: string | null;
   } | null;
-  readonly imageUrl: string;
   readonly pageUrl: string;
 }
 
@@ -118,7 +117,6 @@ export class PubChemClient {
             url: best.DescriptionURL ?? null,
           }
         : null,
-      imageUrl: `${API}/compound/cid/${cid}/PNG?image_size=300x300`,
       pageUrl: `${PAGE}/${cid}`,
     };
   }

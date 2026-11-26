@@ -81,8 +81,6 @@ describe("PubChemClient", () => {
           source: "ChEBI",
           url: "https://www.ebi.ac.uk/chebi/",
         },
-        imageUrl:
-          "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/702/PNG?image_size=300x300",
         pageUrl: "https://pubchem.ncbi.nlm.nih.gov/compound/702",
       },
     });

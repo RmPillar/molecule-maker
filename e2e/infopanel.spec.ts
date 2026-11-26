@@ -82,3 +82,24 @@ test("scrolls a long description inside the panel, keeping the name in view", as
     0,
   );
 });
+
+test("draws its own structure diagram, even for unknown molecules", async ({
+  page,
+}) => {
+  await open(page, "/?demo=propan2ol");
+  await expect(page.getByTestId("lookup")).toContainText("Not in PubChem");
+
+  const diagram = page.getByTestId("structure-diagram");
+  await expect(diagram).toBeVisible();
+  await expect(diagram).toHaveAttribute(
+    "aria-label",
+    "Structure diagram of propan-2-ol",
+  );
+  // The hydroxyl's O is labelled; carbons are just corners
+  await expect(diagram.locator("text").filter({ hasText: /^O$/ })).toHaveCount(
+    1,
+  );
+  // Scaled up to use the space: well over PubChem's old 96px thumbnail
+  const box = (await diagram.locator("svg").boundingBox())!;
+  expect(box.width).toBeGreaterThan(100);
+});

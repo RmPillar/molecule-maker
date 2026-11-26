@@ -20,7 +20,6 @@ const ETHANOL = {
     title: "Ethanol",
     iupacName: "ethanol",
     description: null,
-    imageUrl: "",
     pageUrl: "",
   },
 } as const;

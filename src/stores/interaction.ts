@@ -12,6 +12,7 @@ import type {
 } from "../core/selection";
 import { renumber } from "../core/serialise";
 import { useMoleculeStore } from "./molecule";
+import { useSessionStore } from "./session";
 import { useToastStore } from "./toast";
 
 export type Interaction =
@@ -326,6 +327,7 @@ export const useInteractionStore = defineStore("interaction", () => {
   function start(element: ElementSymbol) {
     close();
     molecule.start(element);
+    useSessionStore().track({ kind: "new" });
   }
 
   function fillHydrogens() {

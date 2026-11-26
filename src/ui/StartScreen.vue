@@ -14,13 +14,13 @@ const options = elementOptions();
 </script>
 
 <template>
-  <!-- Scrolls below the toolbar; m-auto centres without cutting off the top
-       when it's taller than the screen -->
+  <!-- Fills the space below the toolbar (App sets the top); centred with the
+       same gap above and below, and never taller: the panel scrolls inside -->
   <div
-    class="fixed inset-x-0 top-20 bottom-0 z-10 flex overflow-y-auto p-4 pt-0"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex items-center justify-center p-4"
   >
     <div
-      class="m-auto w-full panel-border max-w-3xl rounded-2xl bg-zinc-900 p-6 text-zinc-100"
+      class="pointer-events-auto max-h-full w-full max-w-3xl overflow-y-auto overscroll-contain panel-border rounded-2xl bg-zinc-900 p-6 text-zinc-100"
       data-testid="start-screen"
     >
       <h2 class="text-xl font-semibold">Build a molecule</h2>

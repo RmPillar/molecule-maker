@@ -1,4 +1,5 @@
 import type { Layout } from "../core/layout/layout";
+import type { StructureDiagram } from "./chemistry";
 import type { Molecule } from "../core/molecule";
 import type { ChemRequest, ChemResponse, ChemResults } from "./protocol";
 
@@ -34,6 +35,11 @@ export class ChemClient {
       molecule,
     });
     return entries ? new Map(entries) : null;
+  }
+
+  /** A 2D skeletal drawing of the molecule */
+  diagram(molecule: Molecule): Promise<StructureDiagram | null> {
+    return this.request<"diagram">({ type: "diagram", molecule });
   }
 
   /** Parses SMILES into a molecule (implicit hydrogens left as empty slots) */

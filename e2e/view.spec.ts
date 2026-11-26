@@ -58,3 +58,38 @@ test("Fit to view brings a panned-away molecule back", async ({ page }) => {
     )
     .toBeLessThan(0.01);
 });
+
+test("the start screen fits below the toolbar with even gaps, scrolling inside", async ({
+  page,
+}) => {
+  for (const height of [520, 1200]) {
+    await page.setViewportSize({ width: 1000, height });
+    await open(page, "/", {}, { startWith: null });
+    const panel = page.getByTestId("start-screen");
+    await expect(panel).toBeVisible();
+    await page.waitForTimeout(300);
+
+    const toolbar = (await page
+      .getByRole("navigation", { name: "Tools" })
+      .boundingBox())!;
+    const box = (await panel.boundingBox())!;
+    const above = box.y - (toolbar.y + toolbar.height);
+    const below = height - (box.y + box.height);
+    expect(above, `gap above at ${height}px`).toBeGreaterThanOrEqual(15.5);
+    expect(Math.abs(above - below), `gaps at ${height}px`).toBeLessThan(1.5);
+
+    if (height === 520) {
+      // Too tall to fit, so it scrolls within itself
+      const scroll = await panel.evaluate((el) => ({
+        client: el.clientHeight,
+        content: el.scrollHeight,
+      }));
+      expect(scroll.content).toBeGreaterThan(scroll.client);
+      await panel.hover();
+      await page.mouse.wheel(0, 600);
+      await expect
+        .poll(() => panel.evaluate((el) => el.scrollTop))
+        .toBeGreaterThan(0);
+    }
+  }
+});

@@ -6,6 +6,7 @@ import {
   canonicalSmiles,
   moleculeFromSmiles,
   realisticLayout,
+  structureDiagram,
 } from "./chemistry";
 import type { ChemRequest, ChemResponse } from "./protocol";
 
@@ -26,6 +27,12 @@ self.onmessage = async ({ data: request }: MessageEvent<ChemRequest>) => {
         id: request.id,
         ok: true,
         result: moleculeFromSmiles(OCL, request.smiles),
+      };
+    } else if (request.type === "diagram") {
+      response = {
+        id: request.id,
+        ok: true,
+        result: structureDiagram(OCL, request.molecule),
       };
     } else {
       const layout = realisticLayout(OCL, request.molecule);

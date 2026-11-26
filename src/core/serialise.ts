@@ -149,6 +149,12 @@ export function renumber(molecule: Molecule, firstId: number): Molecule {
   return { atoms, bonds, nextId: next };
 }
 
+/** Identifies a structure regardless of its ids (same atoms, bonds, order) */
+export function structureKey(molecule: Molecule): string {
+  const { atoms, bonds } = renumber(molecule, 1);
+  return JSON.stringify({ atoms, bonds });
+}
+
 /** A file name from the molecule's name: "propan-2-ol.molecule.json" */
 export function fileNameFor(name: string | null | undefined): string {
   const base = (name ?? "")

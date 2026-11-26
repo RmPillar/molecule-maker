@@ -7,6 +7,7 @@ import {
 } from "../persistence";
 import { useDisplayStore } from "../stores/display";
 import { useMoleculeStore } from "../stores/molecule";
+import { useSessionStore } from "../stores/session";
 
 const AUTOSAVE_DELAY_MS = 300;
 
@@ -30,6 +31,8 @@ export function restoreSession({ molecule = true } = {}): boolean {
   const saved = molecule ? readAutosave() : null;
   if (saved) {
     useMoleculeStore().reset(saved);
+    // Where it came from, so New still offers the right way to save it
+    useSessionStore().restore();
   }
   return saved !== null;
 }

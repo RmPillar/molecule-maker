@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
+import { useMoleculeStore } from "../stores/molecule";
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
   useSavedStore,
 } from "../stores/saved";
+import { useSessionStore } from "../stores/session";
 import { useToastStore } from "../stores/toast";
 
 /** Names and describes a molecule being saved to My molecules, or edits one */
 const saved = useSavedStore();
 const toast = useToastStore();
+const session = useSessionStore();
 const editor = saved.editor!;
 
 const name = ref(editor.details.name);
@@ -27,7 +30,16 @@ function submit() {
     return;
   }
   const label = name.value.trim();
-  const ok = saved.submit({ name: name.value, description: description.value });
+  // Afterwards it's the saved copy, unless a follow-on step (starting a new
+  // molecule) has already replaced it
+  const molecule = editor.kind === "new" ? editor.molecule : null;
+  const { ok, savedId } = saved.submit({
+    name: name.value,
+    description: description.value,
+  });
+  if (savedId && molecule && molecule === useMoleculeStore().molecule) {
+    session.track({ kind: "saved", id: savedId });
+  }
   if (!ok) {
     toast.show(`Couldn't save ${label} to My molecules`, "error");
   } else if (editor.kind === "edit") {

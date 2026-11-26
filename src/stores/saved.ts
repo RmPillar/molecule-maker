@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { shallowRef } from "vue";
 import { formatFormula, molecularFormula } from "../core/formula";
 import type { Molecule } from "../core/molecule";
-import { renumber } from "../core/serialise";
+import { structureKey } from "../core/serialise";
 import { readSaved, writeSaved, type SavedMolecule } from "../persistence";
 
 /** Oldest entries drop off past this, so storage can't fill up */
@@ -11,12 +11,6 @@ export const MAX_SAVED = 100;
 /** Longest name and description the save dialog accepts */
 export const MAX_NAME_LENGTH = 80;
 export const MAX_DESCRIPTION_LENGTH = 500;
-
-/** The same structure saved twice (ids aside) is one entry */
-function structureKey(molecule: Molecule): string {
-  const { atoms, bonds } = renumber(molecule, 1);
-  return JSON.stringify({ atoms, bonds });
-}
 
 export interface SavedDetails {
   readonly name: string;
@@ -32,6 +26,8 @@ export type SaveEditor =
       readonly details: SavedDetails;
       /** Set when this structure is already saved: saving updates it */
       readonly existingId: string | null;
+      /** Runs after a successful save (e.g. carrying on to a new molecule) */
+      readonly then?: () => void;
     }
   | {
       readonly kind: "edit";
@@ -64,12 +60,12 @@ export const useSavedStore = defineStore("saved", () => {
   /**
    * Adds a molecule to the top of the list. The same structure saved again
    * replaces its old entry (keeping its id). An empty name falls back to the
-   * formula. Returns false if it couldn't be stored.
+   * formula. Returns the entry's id, or null if it couldn't be stored.
    */
   function save(
     molecule: Molecule,
     details: SavedDetails = { name: "", description: "" },
-  ): boolean {
+  ): string | null {
     const formula = formatFormula(molecularFormula(molecule));
     const existing = find(molecule);
     const { name, description } = tidy(details);
@@ -82,6 +78,30 @@ export const useSavedStore = defineStore("saved", () => {
       molecule,
     };
     const rest = molecules.value.filter((saved) => saved !== existing);
+    return persist([entry, ...rest].slice(0, MAX_SAVED)) ? entry.id : null;
+  }
+
+  /**
+   * Replaces a saved molecule's structure with `molecule`, keeping its name
+   * and description, and moves it to the top. Returns false if it couldn't
+   * be stored.
+   */
+  function overwrite(id: string, molecule: Molecule): boolean {
+    const old = molecules.value.find((saved) => saved.id === id);
+    if (!old) {
+      return false;
+    }
+    const entry: SavedMolecule = {
+      ...old,
+      molecule,
+      formula: formatFormula(molecularFormula(molecule)),
+      savedAt: Date.now(),
+    };
+    // Any other entry with this structure is now a duplicate of this one
+    const key = structureKey(molecule);
+    const rest = molecules.value.filter(
+      (saved) => saved.id !== id && structureKey(saved.molecule) !== key,
+    );
     return persist([entry, ...rest].slice(0, MAX_SAVED));
   }
 
@@ -102,12 +122,17 @@ export const useSavedStore = defineStore("saved", () => {
   }
 
   /** Opens the save dialog for a molecule, suggesting `name` */
-  function startSaving(molecule: Molecule, name: string | null) {
+  function startSaving(
+    molecule: Molecule,
+    name: string | null,
+    { then }: { then?: () => void } = {},
+  ) {
     const existing = find(molecule);
     editor.value = {
       kind: "new",
       molecule,
       existingId: existing?.id ?? null,
+      then,
       details: existing
         ? { name: existing.name, description: existing.description }
         : {
@@ -129,22 +154,34 @@ export const useSavedStore = defineStore("saved", () => {
     }
   }
 
-  /** Saves what's in the dialog; returns false if it couldn't be stored */
-  function submit(details: SavedDetails): boolean {
+  /**
+   * Saves what's in the dialog. `savedId` is the entry a new save went to
+   * (null if it couldn't be stored, or when editing).
+   */
+  function submit(details: SavedDetails): {
+    ok: boolean;
+    savedId: string | null;
+  } {
     const current = editor.value;
     editor.value = null;
     if (!current) {
-      return true;
+      return { ok: true, savedId: null };
     }
-    return current.kind === "new"
-      ? save(current.molecule, details)
-      : update(current.id, details);
+    if (current.kind === "edit") {
+      return { ok: update(current.id, details), savedId: null };
+    }
+    const savedId = save(current.molecule, details);
+    if (savedId) {
+      current.then?.();
+    }
+    return { ok: savedId !== null, savedId };
   }
 
   return {
     molecules,
     editor,
     save,
+    overwrite,
     update,
     remove,
     startSaving,

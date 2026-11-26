@@ -66,7 +66,6 @@ describe("info store", () => {
         title: "Methyl acetate",
         iupacName: "methyl acetate",
         description: null,
-        imageUrl: "",
         pageUrl: "",
       },
     };
@@ -87,7 +86,6 @@ describe("info store", () => {
         title: "Methane",
         iupacName: "methane",
         description: null,
-        imageUrl: "",
         pageUrl: "",
       },
     };

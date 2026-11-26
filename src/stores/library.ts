@@ -4,10 +4,11 @@ import { chemClient } from "../chem/services";
 import { fillHydrogens } from "../core/edits";
 import type { AtomId, Molecule } from "../core/molecule";
 import type { LibraryEntry } from "../library";
-import type { SavedMolecule } from "../persistence";
+import type { Origin, SavedMolecule } from "../persistence";
 import { pickMoleculeFile, readMoleculeFile } from "../ui/filePicker";
 import { useInteractionStore } from "./interaction";
 import { useMoleculeStore } from "./molecule";
+import { useSessionStore } from "./session";
 import { useToastStore } from "./toast";
 
 /** What a molecule picked in the library is for */
@@ -24,13 +25,15 @@ export const useLibraryStore = defineStore("library", () => {
   const molecule = useMoleculeStore();
   const interaction = useInteractionStore();
   const toast = useToastStore();
+  const session = useSessionStore();
 
   const isOpen = ref(false);
   const purpose = shallowRef<LibraryPurpose>({ kind: "load" });
   /** Starter entry being converted, for a spinner on its card */
   const loadingId = ref<string | null>(null);
 
-  function use(picked: Molecule) {
+  /** Loads or attaches a pick; `from` is remembered when it's loaded */
+  function use(picked: Molecule, from: Origin) {
     const current = purpose.value;
     close();
     if (current.kind === "attach") {
@@ -38,6 +41,7 @@ export const useLibraryStore = defineStore("library", () => {
     } else {
       interaction.cancel();
       molecule.load(picked);
+      session.track(from);
     }
   }
 
@@ -46,7 +50,10 @@ export const useLibraryStore = defineStore("library", () => {
     loadingId.value = entry.id;
     try {
       const parsed = await chemClient().parse(entry.smiles);
-      use(fillHydrogens(parsed).molecule);
+      use(fillHydrogens(parsed).molecule, {
+        kind: "starter",
+        title: entry.title,
+      });
     } catch (error) {
       console.warn(error);
       toast.show(`Couldn't load ${entry.title}`, "error");
@@ -56,7 +63,7 @@ export const useLibraryStore = defineStore("library", () => {
   }
 
   function pickSaved(saved: SavedMolecule) {
-    use(saved.molecule);
+    use(saved.molecule, { kind: "saved", id: saved.id });
   }
 
   /** Opens (or attaches) a saved .molecule.json file */
@@ -67,7 +74,7 @@ export const useLibraryStore = defineStore("library", () => {
       return;
     }
     const loading = purpose.value.kind === "load";
-    use(result.molecule);
+    use(result.molecule, { kind: "file", name: file.name });
     if (loading) {
       toast.show(`Opened ${file.name}`);
     }

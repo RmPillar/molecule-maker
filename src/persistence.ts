@@ -9,6 +9,7 @@ import { safeLocalStorage } from "./storage";
 const AUTOSAVE_KEY = "molecule-maker:autosave";
 const PREFS_KEY = "molecule-maker:prefs";
 const SAVED_KEY = "molecule-maker:saved";
+const SESSION_KEY = "molecule-maker:session";
 
 export interface Prefs {
   displayMode?: DisplayMode;
@@ -158,5 +159,58 @@ export function writeSaved(
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Where the open molecule came from, so "New" can offer the right save */
+export type Origin =
+  | { readonly kind: "new" }
+  | { readonly kind: "starter"; readonly title: string }
+  | { readonly kind: "file"; readonly name: string }
+  | { readonly kind: "saved"; readonly id: string };
+
+export interface Session {
+  readonly origin: Origin;
+  /** structureKey of the molecule as it was opened or last saved */
+  readonly baseline: string;
+}
+
+function isOrigin(value: unknown): value is Origin {
+  const origin = value as Partial<Record<string, unknown>> | null;
+  switch (origin?.kind) {
+    case "new":
+      return true;
+    case "starter":
+      return typeof origin.title === "string";
+    case "file":
+      return typeof origin.name === "string";
+    case "saved":
+      return typeof origin.id === "string";
+    default:
+      return false;
+  }
+}
+
+export function readSession(storage = safeLocalStorage()): Session | null {
+  try {
+    const stored = JSON.parse(storage?.getItem(SESSION_KEY) ?? "null") as {
+      origin?: unknown;
+      baseline?: unknown;
+    } | null;
+    return stored &&
+      isOrigin(stored.origin) &&
+      typeof stored.baseline === "string"
+      ? { origin: stored.origin, baseline: stored.baseline }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSession(session: Session, storage = safeLocalStorage()) {
+  try {
+    storage?.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Best-effort
   }
 }
