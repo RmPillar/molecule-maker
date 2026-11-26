@@ -103,7 +103,7 @@ const shapeBusy = computed(
     </ToolButton>
     <ToolMenu
       label="Save"
-      hint="Save or download"
+      hint="Save/Download"
       :actions="saveActions"
       :disabled="molecule.isEmpty"
     >
@@ -124,7 +124,7 @@ const shapeBusy = computed(
     </ToolMenu>
     <ToolButton
       label="Library"
-      hint="Open a molecule: yours, a starter or a file"
+      hint="Library"
       :shortcut="`${mod}O`"
       @click="library.open()"
     >

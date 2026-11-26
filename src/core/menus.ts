@@ -8,6 +8,7 @@ import {
   setBondOrder,
   type Availability,
 } from "./edits";
+import { aromaticRings } from "./aromatic";
 import { ELEMENTS, ELEMENT_ORDER, type ElementSymbol } from "./elements";
 import {
   freeSlots,
@@ -125,6 +126,8 @@ export interface BondMenuModel {
   /** e.g. "C–O" */
   readonly label: string;
   readonly orderName: string;
+  /** In a ring drawn with a circle for its delocalised electrons */
+  readonly aromatic: boolean;
   readonly options: readonly BondOption[];
 }
 
@@ -136,6 +139,9 @@ export function bondMenu(molecule: Molecule, bondId: BondId): BondMenuModel {
     bondId,
     label: ends.join("–"),
     orderName: ORDER_NAMES[bond.order],
+    aromatic: aromaticRings(molecule).some((ring) =>
+      ring.bonds.includes(bondId),
+    ),
     options: ([1, 2, 3] as const).map((order) => {
       const availability = checkBondOrder(molecule, bondId, order);
       return {

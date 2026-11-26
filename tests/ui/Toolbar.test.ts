@@ -39,9 +39,7 @@ describe("ToolBar", () => {
     expect(
       wrapper
         .findAll('[data-testid="tooltip"]')
-        .some((t) =>
-          t.text().startsWith("Open a molecule: yours, a starter or a file"),
-        ),
+        .some((t) => t.text().startsWith("Save/Download")),
     ).toBe(true);
   });
 

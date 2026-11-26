@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import gsap from "gsap";
+import { aromaticRings } from "../core/aromatic";
 import type { ElementSymbol } from "../core/elements";
 import type { Layout } from "../core/layout/layout";
 import type { Vec3 } from "../core/layout/vec";
@@ -8,6 +9,7 @@ import {
   type AtomId,
   type Bond,
   type BondId,
+  type BondOrder,
   type Molecule,
 } from "../core/molecule";
 import {
@@ -16,7 +18,7 @@ import {
   type FragmentPreview,
   type PickTarget,
 } from "../core/selection";
-import { bondCylinders } from "./bondGeometry";
+import { bondCylinders, SINGLE_RADIUS } from "./bondGeometry";
 import {
   displayRadius,
   fragmentColor,
@@ -42,17 +44,35 @@ interface AtomVisual {
 
 interface BondVisual {
   readonly bond: Bond;
+  /** Strands drawn: one for a bond in an aromatic ring, whatever its order */
+  readonly drawnOrder: BondOrder;
   readonly group: THREE.Group;
   readonly strands: THREE.Mesh[];
   readonly highlight: HighlightState;
 }
 
+/** The circle drawn inside an aromatic ring for its delocalised electrons */
+interface RingVisual {
+  readonly atoms: readonly AtomId[];
+  readonly bonds: readonly BondId[];
+  readonly mesh: THREE.Mesh;
+  /** 0 → 1 while appearing, 1 → 0 while going */
+  readonly grow: { value: number };
+}
+
 const HIGHLIGHT_FADE = 0.18;
+/** Ring circle radius as a fraction of the ring's own radius */
+const RING_CIRCLE_SCALE = 0.58;
+/** Ring circle tube radius in ångströms */
+const RING_CIRCLE_TUBE = SINGLE_RADIUS * 0.8;
 
 const UP = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const sphere = new THREE.SphereGeometry(1, 40, 24);
 // Unit cylinder along +Y, centred on the origin
 const cylinder = new THREE.CylinderGeometry(1, 1, 1, 20, 1);
+// Unit-radius circle in the XY plane; scaled to each ring every frame
+const ringCircle = new THREE.TorusGeometry(1, RING_CIRCLE_TUBE / 0.85, 12, 48);
 
 /**
  * Keeps sphere and cylinder meshes in step with a molecule and its layout.
@@ -63,6 +83,7 @@ export default class MoleculeView {
   private materials = new Materials();
   private atoms = new Map<AtomId, AtomVisual>();
   private bonds = new Map<BondId, BondVisual>();
+  private rings = new Map<string, RingVisual>();
   private molecule: Molecule | null = null;
   private hovered: PickTarget | null = null;
   private selected: PickTarget | null = null;
@@ -73,6 +94,7 @@ export default class MoleculeView {
   private start = new THREE.Vector3();
   private end = new THREE.Vector3();
   private direction = new THREE.Vector3();
+  private normal = new THREE.Vector3();
 
   /**
    * Updates meshes to match `molecule` placed at `layout`. `duration`
@@ -137,19 +159,30 @@ export default class MoleculeView {
       }
     }
 
-    // Bonds are rebuilt only when they appear or change order
+    // Aromatic rings show a circle instead of alternating double bonds
+    const rings = aromaticRings(molecule);
+    const aromatic = new Set(rings.flatMap((ring) => ring.bonds));
+    const drawnOrder = (bond: Bond): BondOrder =>
+      aromatic.has(bond.id) ? 1 : bond.order;
+
+    // Bonds are rebuilt only when they appear or change how they're drawn
     const bondIds = new Set(molecule.bonds.map((bond) => bond.id));
     for (const [id, visual] of this.bonds) {
       const current = molecule.bonds.find((bond) => bond.id === id);
-      if (!bondIds.has(id) || current?.order !== visual.bond.order) {
+      if (
+        !bondIds.has(id) ||
+        current?.order !== visual.bond.order ||
+        drawnOrder(current) !== visual.drawnOrder
+      ) {
         this.removeBond(visual);
       }
     }
     for (const bond of molecule.bonds) {
       if (!this.bonds.has(bond.id)) {
-        this.bonds.set(bond.id, this.createBond(bond));
+        this.bonds.set(bond.id, this.createBond(bond, drawnOrder(bond)));
       }
     }
+    this.syncRings(rings, animate);
 
     if (this.hovered && !this.exists(this.hovered)) {
       this.hovered = null;
@@ -159,11 +192,12 @@ export default class MoleculeView {
 
   /** Per-frame: apply animated atom positions and re-fit bonds to them */
   update() {
+    this.updateRings();
     for (const visual of this.atoms.values()) {
       this.applyAtom(visual);
     }
 
-    for (const { bond, strands } of this.bonds.values()) {
+    for (const { bond, drawnOrder, strands } of this.bonds.values()) {
       const a = this.atoms.get(bond.a);
       const b = this.atoms.get(bond.b);
       if (!a || !b) {
@@ -172,7 +206,7 @@ export default class MoleculeView {
       const cylinders = bondCylinders(
         a.position,
         b.position,
-        bond.order,
+        drawnOrder,
         this.planePoint(bond),
       );
       cylinders.forEach((c, i) => {
@@ -188,6 +222,99 @@ export default class MoleculeView {
         const grow = Math.min(a.grow.value, b.grow.value);
         strand.scale.set(c.radius * grow, length, c.radius * grow);
       });
+    }
+  }
+
+  /** Fits each ring circle to its (possibly moving) atoms */
+  private updateRings() {
+    for (const ring of this.rings.values()) {
+      const points = ring.atoms.map((id) => this.atoms.get(id));
+      if (points.some((p) => !p)) {
+        continue;
+      }
+      const positions = points.map((p) => p!.position);
+      const centre = new THREE.Vector3();
+      for (const p of positions) {
+        centre.add(this.start.set(p.x, p.y, p.z));
+      }
+      centre.divideScalar(positions.length);
+
+      // Newell's method: a stable normal even if the ring isn't quite flat
+      this.normal.set(0, 0, 0);
+      positions.forEach((p, i) => {
+        const q = positions[(i + 1) % positions.length]!;
+        this.normal.x += (p.y - q.y) * (p.z + q.z);
+        this.normal.y += (p.z - q.z) * (p.x + q.x);
+        this.normal.z += (p.x - q.x) * (p.y + q.y);
+      });
+      if (this.normal.lengthSq() < 1e-12) {
+        continue;
+      }
+      this.normal.normalize();
+
+      let radius = 0;
+      for (const p of positions) {
+        radius += this.start.set(p.x, p.y, p.z).distanceTo(centre);
+      }
+      radius = (radius / positions.length) * RING_CIRCLE_SCALE;
+      const grow = Math.min(
+        ring.grow.value,
+        ...points.map((p) => p!.grow.value),
+      );
+
+      ring.mesh.position.copy(centre);
+      ring.mesh.quaternion.setFromUnitVectors(Z_AXIS, this.normal);
+      ring.mesh.scale.setScalar(radius * grow);
+    }
+  }
+
+  /** Adds circles for new aromatic rings and removes ones that went */
+  private syncRings(rings: ReturnType<typeof aromaticRings>, animate: boolean) {
+    const keys = new Map(
+      rings.map((ring) => [
+        [...ring.atoms].sort((a, b) => a - b).join(","),
+        ring,
+      ]),
+    );
+    for (const [key, visual] of this.rings) {
+      if (!keys.has(key)) {
+        this.rings.delete(key);
+        gsap.killTweensOf(visual.grow);
+        if (animate) {
+          gsap.to(visual.grow, {
+            value: 0,
+            duration: 0.2,
+            ease: "power2.in",
+            onUpdate: () => this.updateRings(),
+            onComplete: () => this.group.remove(visual.mesh),
+          });
+        } else {
+          this.group.remove(visual.mesh);
+        }
+      }
+    }
+    for (const [key, ring] of keys) {
+      if (this.rings.has(key)) {
+        continue;
+      }
+      const mesh = new THREE.Mesh(ringCircle, this.materials.bond);
+      mesh.userData.highlight = { value: 0 } satisfies HighlightState;
+      this.addOutline(mesh);
+      this.group.add(mesh);
+      const visual: RingVisual = {
+        atoms: ring.atoms,
+        bonds: ring.bonds,
+        mesh,
+        grow: { value: animate ? 0 : 1 },
+      };
+      this.rings.set(key, visual);
+      if (animate) {
+        gsap.to(visual.grow, {
+          value: 1,
+          duration: POP_DURATION,
+          ease: "back.out(2)",
+        });
+      }
     }
   }
 
@@ -251,9 +378,13 @@ export default class MoleculeView {
     for (const visual of this.bonds.values()) {
       gsap.killTweensOf(visual.highlight);
     }
+    for (const visual of this.rings.values()) {
+      gsap.killTweensOf(visual.grow);
+    }
     this.group.clear();
     this.atoms.clear();
     this.bonds.clear();
+    this.rings.clear();
     this.materials.dispose();
   }
 
@@ -301,11 +432,11 @@ export default class MoleculeView {
     });
   }
 
-  private createBond(bond: Bond): BondVisual {
+  private createBond(bond: Bond, drawnOrder: BondOrder): BondVisual {
     const group = new THREE.Group();
     // Shared by every strand and its outline, so the whole bond fades together
     const highlight: HighlightState = { value: 0 };
-    const strands = Array.from({ length: bond.order }, () => {
+    const strands = Array.from({ length: drawnOrder }, () => {
       const mesh = new THREE.Mesh(cylinder, this.materials.bond);
       mesh.userData.target = { kind: "bond", id: bond.id } satisfies PickTarget;
       mesh.userData.highlight = highlight;
@@ -314,7 +445,7 @@ export default class MoleculeView {
       return mesh;
     });
     this.group.add(group);
-    return { bond, group, strands, highlight };
+    return { bond, drawnOrder, group, strands, highlight };
   }
 
   private removeBond(visual: BondVisual) {
@@ -470,6 +601,17 @@ export default class MoleculeView {
       for (const strand of visual.strands) {
         strand.material = material;
         this.paintOutline(strand, outline);
+      }
+    }
+
+    // A ring's circle takes on its bonds' look (tinted when choosing a side)
+    for (const ring of this.rings.values()) {
+      const strand = this.bonds.get(ring.bonds[0]!)?.strands[0];
+      const outline = strand && outlineOf(strand);
+      const circleOutline = outlineOf(ring.mesh);
+      if (strand && outline && circleOutline) {
+        ring.mesh.material = strand.material;
+        circleOutline.material = outline.material;
       }
     }
   }

@@ -18,6 +18,14 @@ const menu = computed(() => bondMenu(molecule.molecule, props.bondId));
       <div class="text-xs text-zinc-400">
         Currently {{ menu.orderName.toLowerCase() }}
       </div>
+      <p
+        v-if="menu.aromatic"
+        class="mt-1.5 text-xs leading-snug text-zinc-500"
+        data-testid="aromatic-note"
+      >
+        Part of an aromatic ring, drawn with a circle for its shared electrons.
+        Changing it breaks the pattern.
+      </p>
     </header>
 
     <div class="flex flex-col gap-1">
