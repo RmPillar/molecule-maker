@@ -109,11 +109,12 @@ test("explains why a file can't be opened", async ({ page }) => {
 
 test("remembers the display mode", async ({ page }) => {
   await open(page);
-  await page.getByRole("radio", { name: "Realistic" }).click();
+  await page.getByRole("button", { name: "Display mode" }).click();
+  await page.getByRole("menuitemradio", { name: "Realistic" }).click();
   await page.reload();
 
-  await expect(page.getByRole("radio", { name: "Realistic" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await page.getByRole("button", { name: "Display mode" }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Realistic" }),
+  ).toHaveAttribute("aria-checked", "true");
 });

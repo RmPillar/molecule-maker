@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import type { Compound } from "../chem/pubchem";
 import { chemClient, pubchemClient } from "../chem/services";
-import type { Molecule } from "../core/molecule";
+import { compoundKey, type Molecule } from "../core/molecule";
 import { useMoleculeStore } from "./molecule";
 
 export type Lookup =
@@ -67,7 +67,9 @@ export const useLookupStore = defineStore("lookup", () => {
     void run(molecule.molecule);
   }
 
-  watch(() => molecule.molecule, schedule, { immediate: true });
+  // Adding or removing hydrogens doesn't change the compound, so it keeps
+  // the current result rather than asking again
+  watch(() => compoundKey(molecule.molecule), schedule, { immediate: true });
 
   return { state, retry };
 });

@@ -59,7 +59,7 @@ test("scrolls a long description inside the panel, keeping the name in view", as
 
   // The panel stops at its 400px max height and the details scroll instead
   const box = (await panel.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(56);
+  expect(box.y).toBeGreaterThanOrEqual(16);
   expect(box.y + box.height).toBeLessThanOrEqual(800);
   expect(box.height).toBeLessThanOrEqual(400);
   const scroll = await details.evaluate((el) => ({
@@ -78,7 +78,7 @@ test("scrolls a long description inside the panel, keeping the name in view", as
   // Scrolled text clips above the panel's bottom padding, not at its edge
   const detailsBox = (await details.boundingBox())!;
   expect(box.y + box.height - (detailsBox.y + detailsBox.height)).toBeCloseTo(
-    17, // padding plus the 1px border
+    16,
     0,
   );
 });

@@ -51,18 +51,19 @@ export function fitDistance(
 }
 
 /**
- * Treats the info panel (bottom-left) as covering the left edge when the
- * screen is wide enough to sit the molecule beside it, otherwise the bottom.
- * The choice depends on the panel's width only, not its height, so the
- * framing doesn't flip when PubChem details make the panel taller.
+ * The toolbar (top centre) always covers the top. Treats the info panel
+ * (bottom-left) as covering the left edge when the screen is wide enough to
+ * sit the molecule beside it, otherwise the bottom. The choice depends on
+ * the panel's width only, not its height, so the framing doesn't flip when
+ * PubChem details make the panel taller.
  */
 export function insetsFor(
   viewport: { width: number; height: number },
-  topBar: { bottom: number } | null,
+  toolbar: { bottom: number } | null,
   panel: { top: number; right: number } | null,
   gap = 12,
 ): Insets {
-  const top = topBar ? topBar.bottom : 0;
+  const top = toolbar ? toolbar.bottom + gap : 0;
   if (!panel) {
     return { top, right: 0, bottom: 0, left: 0 };
   }

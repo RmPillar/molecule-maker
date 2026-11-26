@@ -30,7 +30,8 @@ const bondAngle = (page: Page, a: number, centre: number, b: number) =>
   );
 
 async function setMode(page: Page, mode: "Simple" | "Realistic") {
-  await page.getByRole("radio", { name: mode }).click();
+  await page.getByRole("button", { name: "Display mode" }).click();
+  await page.getByRole("menuitemradio", { name: mode }).click();
   await expect(page.getByTestId("shape-status")).toBeHidden({
     timeout: 20_000,
   });
@@ -42,10 +43,11 @@ test("switches between textbook and realistic shapes", async ({ page }) => {
   expect(await bondAngle(page, 1, 2, 4)).toBeCloseTo(180);
 
   await setMode(page, "Realistic");
-  await expect(page.getByRole("radio", { name: "Realistic" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await page.getByRole("button", { name: "Display mode" }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Realistic" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   const angle = await bondAngle(page, 1, 2, 4);
   expect(angle).toBeGreaterThan(105);
   expect(angle).toBeLessThan(118);

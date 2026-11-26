@@ -14,9 +14,7 @@ test("loads the app and renders without errors", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveTitle("Molecule Maker");
-  await expect(
-    page.getByRole("heading", { name: "Molecule Maker" }),
-  ).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Tools" })).toBeVisible();
 
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();

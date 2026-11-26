@@ -3,9 +3,10 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMolecule } from "../../src/core/molecule";
 import { useMoleculeStore } from "../../src/stores/molecule";
-import TopBar from "../../src/ui/TopBar.vue";
+import { useDisplayStore } from "../../src/stores/display";
+import Toolbar from "../../src/ui/Toolbar.vue";
 
-describe("TopBar", () => {
+describe("Toolbar", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
   });
@@ -17,13 +18,53 @@ describe("TopBar", () => {
         (b) => b.text().includes(label) || b.attributes("aria-label") === label,
       )!;
 
-  it("shows the app title", () => {
-    expect(mount(TopBar).get("h1").text()).toBe("Molecule Maker");
+  it("labels every button and shows its tooltip text", () => {
+    const wrapper = mount(Toolbar);
+    const labels = wrapper
+      .findAll("nav > div > button, nav > div > div > button")
+      .map((b) => b.attributes("aria-label"));
+
+    expect(labels).toEqual([
+      "New molecule",
+      "Open",
+      "Save",
+      "Library",
+      "Fit to view",
+      "Display mode",
+      "Undo",
+      "Redo",
+      "Fill hydrogens",
+    ]);
+    expect(
+      wrapper.findAll('[data-testid="tooltip"]').map((t) => t.text()),
+    ).toContain("Library of common molecules");
+  });
+
+  it("picks the display mode from a pop-out menu", async () => {
+    const display = useDisplayStore();
+    const wrapper = mount(Toolbar, { attachTo: document.body });
+    const toggle = button(wrapper, "Display mode");
+
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    const items = wrapper.findAll('[role="menuitemradio"]');
+    expect(items.map((i) => i.attributes("aria-checked"))).toEqual([
+      "true",
+      "false",
+    ]);
+
+    await items[1]!.trigger("click");
+    expect(display.mode).toBe("realistic");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    wrapper.unmount();
   });
 
   it("enables undo and redo only when there's history", async () => {
     const molecule = useMoleculeStore();
-    const wrapper = mount(TopBar);
+    const wrapper = mount(Toolbar);
 
     expect(button(wrapper, "Undo").attributes("disabled")).toBeDefined();
     expect(button(wrapper, "Redo").attributes("disabled")).toBeDefined();
@@ -40,7 +81,7 @@ describe("TopBar", () => {
   it("shows how many slots Fill hydrogens will fill, and fills them", async () => {
     const molecule = useMoleculeStore();
     molecule.reset(createMolecule("C"));
-    const wrapper = mount(TopBar);
+    const wrapper = mount(Toolbar);
 
     expect(wrapper.get('[data-testid="fillable"]').text()).toBe("4");
 

@@ -44,7 +44,7 @@ watch(() => [props.x, props.y], place);
 <template>
   <div
     ref="panel"
-    class="fixed z-20 w-64 rounded-xl border border-white/10 bg-zinc-900/95 p-3 text-sm text-zinc-100 shadow-2xl shadow-black/50 backdrop-blur"
+    class="fixed z-20 w-64 rounded-xl bg-zinc-900 p-3 text-sm text-zinc-100"
     :style="{ left: `${position.left}px`, top: `${position.top}px` }"
   >
     <slot />

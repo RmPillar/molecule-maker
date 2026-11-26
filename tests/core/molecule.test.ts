@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attachedHydrogens,
+  compoundKey,
   createMolecule,
   EMPTY_MOLECULE,
   freeSlots,
@@ -9,6 +10,7 @@ import {
   totalFreeSlots,
   usedSlots,
 } from "../../src/core/molecule";
+import { addAtom, fillHydrogens, setBondOrder } from "../../src/core/edits";
 import { Builder } from "./helpers";
 
 describe("molecule queries", () => {
@@ -51,5 +53,39 @@ describe("molecule queries", () => {
 
   it("throws for unknown ids", () => {
     expect(() => getAtom(EMPTY_MOLECULE, 7)).toThrow("Unknown atom 7");
+  });
+
+  describe("compoundKey", () => {
+    const ethanol = () => {
+      const ethane = addAtom(createMolecule("C"), 1, "C").molecule;
+      return addAtom(ethane, 2, "O").molecule;
+    };
+
+    it("ignores explicit hydrogens", () => {
+      const bare = ethanol();
+      const withOne = addAtom(bare, 1, "H").molecule;
+      const filled = fillHydrogens(bare).molecule;
+
+      expect(compoundKey(withOne)).toBe(compoundKey(bare));
+      expect(compoundKey(filled)).toBe(compoundKey(bare));
+    });
+
+    it("changes with the heavy atoms and bonds", () => {
+      const bare = ethanol();
+      const chloro = addAtom(bare, 1, "Cl").molecule;
+      const ethene = addAtom(createMolecule("C"), 1, "C").molecule;
+      const double = setBondOrder(ethene, ethene.bonds[0]!.id, 2).molecule;
+
+      expect(compoundKey(chloro)).not.toBe(compoundKey(bare));
+      expect(compoundKey(double)).not.toBe(compoundKey(ethene));
+    });
+
+    it("treats hydrogen on its own as H2", () => {
+      const single = createMolecule("H");
+      const pair = addAtom(single, 1, "H").molecule;
+
+      expect(compoundKey(pair)).toBe(compoundKey(single));
+      expect(compoundKey(EMPTY_MOLECULE)).toBe("");
+    });
   });
 });

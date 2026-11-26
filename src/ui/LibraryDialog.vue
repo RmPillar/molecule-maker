@@ -31,7 +31,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
       aria-modal="true"
       aria-labelledby="library-title"
       tabindex="-1"
-      class="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-zinc-900 p-5 text-zinc-100 shadow-2xl outline-none"
+      class="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-zinc-900 p-5 text-zinc-100 outline-none"
       data-testid="library-dialog"
     >
       <header class="mb-4 flex items-center justify-between">

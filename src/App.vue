@@ -17,11 +17,11 @@ import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
 import LibraryDialog from "./ui/LibraryDialog.vue";
 import StartScreen from "./ui/StartScreen.vue";
+import Toolbar from "./ui/Toolbar.vue";
 import ToastHost from "./ui/ToastHost.vue";
 import FloatingPanel from "./ui/FloatingPanel.vue";
 import InfoPanel from "./ui/InfoPanel.vue";
 import PopTransition from "./ui/PopTransition.vue";
-import TopBar from "./ui/TopBar.vue";
 import { connectScene } from "./ui/useSceneSync";
 import { useElementRect } from "./ui/useElementRect";
 import { restoreSession, usePersistence } from "./ui/usePersistence";
@@ -45,11 +45,11 @@ if (demo) {
 
 useShortcuts();
 
-// Frame the molecule in the space the top bar and info panel leave free
-const topBar = useTemplateRef<InstanceType<typeof TopBar>>("topBar");
+// Frame the molecule in the space the toolbar and info panel leave free
+const toolbar = useTemplateRef<InstanceType<typeof Toolbar>>("toolbar");
 const infoPanel = useTemplateRef<InstanceType<typeof InfoPanel>>("infoPanel");
-const topBarRect = useElementRect(
-  computed(() => topBar.value?.$el as HTMLElement | undefined),
+const toolbarRect = useElementRect(
+  computed(() => toolbar.value?.$el as HTMLElement | undefined),
 );
 const panelRect = useElementRect(
   computed(() => infoPanel.value?.$el as HTMLElement | undefined),
@@ -57,15 +57,19 @@ const panelRect = useElementRect(
 const insets = () =>
   insetsFor(
     { width: window.innerWidth, height: window.innerHeight },
-    topBarRect.value,
+    toolbarRect.value,
     panelRect.value,
   );
 // Slide the view when the panel changes size, but not when it first appears
 // with a molecule: that molecule should start in its final place
-watch([topBarRect, panelRect], (_, [, previousPanel]) =>
+watch([toolbarRect, panelRect], (_, [, previousPanel]) =>
   experience?.world.setInsets(insets(), {
     animate: previousPanel !== null && panelRect.value !== null,
   }),
+);
+// The info panel matches the toolbar's width
+const panelWidth = computed(() =>
+  toolbarRect.value ? `${toolbarRect.value.width}px` : undefined,
 );
 usePersistence();
 
@@ -89,7 +93,6 @@ onBeforeUnmount(() => {
 
 <template>
   <canvas ref="canvas" class="fixed inset-0 h-full w-full" />
-  <TopBar ref="topBar" class="fixed inset-x-0 top-0 z-20" />
 
   <PopTransition>
     <FloatingPanel
@@ -131,6 +134,14 @@ onBeforeUnmount(() => {
   <ToastHost />
 
   <PopTransition>
-    <InfoPanel v-if="!molecule.isEmpty" ref="infoPanel" />
+    <InfoPanel
+      v-if="!molecule.isEmpty"
+      ref="infoPanel"
+      class="fixed bottom-4 left-4 z-10 w-96 max-w-[calc(100vw-2rem)]"
+      :style="{ width: panelWidth }"
+    />
   </PopTransition>
+
+  <!-- Centred with margins, not a transform, so its measured rect is right -->
+  <Toolbar ref="toolbar" class="fixed inset-x-0 top-4 z-20 mx-auto w-fit" />
 </template>

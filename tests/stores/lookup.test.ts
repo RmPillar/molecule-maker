@@ -59,6 +59,27 @@ describe("lookup store", () => {
     expect(store.state).toEqual(ETHANOL);
   });
 
+  it("keeps its result when only hydrogens change", async () => {
+    const molecule = useMoleculeStore();
+    const store = useLookupStore();
+
+    molecule.start("C");
+    molecule.addAtom(1, "O");
+    await vi.runAllTimersAsync();
+    expect(lookup).toHaveBeenCalledTimes(1);
+
+    molecule.addAtom(1, "H");
+    molecule.fillHydrogens();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.state).toEqual(ETHANOL);
+    molecule.undo();
+    molecule.undo();
+    await vi.runAllTimersAsync();
+
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(store.state).toEqual(ETHANOL);
+  });
+
   it("ignores a slow answer for a molecule that has since changed", async () => {
     const molecule = useMoleculeStore();
     const store = useLookupStore();

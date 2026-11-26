@@ -97,3 +97,27 @@ export function totalFreeSlots(molecule: Molecule): number {
     0,
   );
 }
+
+/**
+ * Identifies the compound a molecule stands for. Empty slots count as
+ * hydrogen, so explicit hydrogens don't change it: only the other atoms and
+ * the bonds between them do.
+ */
+export function compoundKey(molecule: Molecule): string {
+  const heavy = new Set(
+    molecule.atoms
+      .filter((atom) => atom.element !== "H")
+      .map((atom) => atom.id),
+  );
+  if (heavy.size === 0) {
+    // Hydrogen on its own, or bonded to another, is H₂ either way
+    return molecule.atoms.length === 0 ? "" : "H2";
+  }
+  const atoms = molecule.atoms
+    .filter((atom) => heavy.has(atom.id))
+    .map((atom) => `${atom.id}${atom.element}`);
+  const bonds = molecule.bonds
+    .filter((bond) => heavy.has(bond.a) && heavy.has(bond.b))
+    .map((bond) => `${bond.a}-${bond.b}:${bond.order}`);
+  return `${atoms.join(",")}|${bonds.join(",")}`;
+}

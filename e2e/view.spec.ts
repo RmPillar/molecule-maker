@@ -1,19 +1,21 @@
 import { expect, test } from "@playwright/test";
 import { atomPosition, open } from "./helpers";
 
-test("frames the molecule clear of the top bar and info panel", async ({
+test("frames the molecule clear of the toolbar and info panel", async ({
   page,
 }) => {
   // Hexane: carbons 1, 2, 4, 6, 8, 10 (bonds take the odd ids)
   await open(page, "/?demo=hexane");
   const panel = (await page.getByTestId("info-panel").boundingBox())!;
-  const bar = (await page.locator("header").boundingBox())!;
+  const menu = (await page
+    .getByRole("navigation", { name: "Tools" })
+    .boundingBox())!;
 
   for (const id of [1, 2, 4, 6, 8, 10]) {
     const { x, y } = await atomPosition(page, id);
     const behindPanel = x < panel.x + panel.width && y > panel.y;
     expect(behindPanel, `atom ${id} at ${x},${y}`).toBe(false);
-    expect(y).toBeGreaterThan(bar.y + bar.height);
+    expect(y).toBeGreaterThan(menu.y + menu.height);
   }
 });
 

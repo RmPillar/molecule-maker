@@ -51,10 +51,11 @@ describe("fitDistance", () => {
 
 describe("insetsFor", () => {
   const viewport = { width: 1200, height: 800 };
+  const toolbar = { bottom: 68 };
 
-  it("covers just the top bar without a panel", () => {
-    expect(insetsFor(viewport, { bottom: 48 }, null)).toEqual({
-      top: 48,
+  it("covers just the toolbar without a panel", () => {
+    expect(insetsFor(viewport, toolbar, null)).toEqual({
+      top: 80,
       right: 0,
       bottom: 0,
       left: 0,
@@ -63,11 +64,11 @@ describe("insetsFor", () => {
 
   it("puts the panel beside the molecule on wide screens, whatever its height", () => {
     for (const top of [100, 560]) {
-      expect(insetsFor(viewport, { bottom: 48 }, { top, right: 400 })).toEqual({
-        top: 48,
+      expect(insetsFor(viewport, toolbar, { top, right: 460 })).toEqual({
+        top: 80,
         right: 0,
         bottom: 0,
-        left: 412,
+        left: 472,
       });
     }
   });
@@ -76,11 +77,11 @@ describe("insetsFor", () => {
     expect(
       insetsFor(
         { width: 400, height: 800 },
-        { bottom: 48 },
+        { bottom: 64 },
         { top: 560, right: 384 },
       ),
     ).toEqual({
-      top: 48,
+      top: 76,
       right: 0,
       bottom: 252,
       left: 0,

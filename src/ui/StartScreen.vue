@@ -11,11 +11,13 @@ const options = elementOptions();
 </script>
 
 <template>
+  <!-- Scrolls below the toolbar; m-auto centres without cutting off the top
+       when it's taller than the screen -->
   <div
-    class="fixed inset-0 z-10 flex items-center justify-center overflow-y-auto p-4 pt-16"
+    class="fixed inset-x-0 top-20 bottom-0 z-10 flex overflow-y-auto p-4 pt-0"
   >
     <div
-      class="w-full max-w-3xl rounded-2xl border border-white/10 bg-zinc-900/90 p-6 text-zinc-100 shadow-2xl shadow-black/50 backdrop-blur"
+      class="m-auto w-full max-w-3xl rounded-2xl bg-zinc-900 p-6 text-zinc-100"
       data-testid="start-screen"
     >
       <h2 class="text-xl font-semibold">Build a molecule</h2>
