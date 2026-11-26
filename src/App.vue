@@ -18,6 +18,7 @@ import { useMoleculeStore } from "./stores/molecule";
 import AtomMenu from "./ui/AtomMenu.vue";
 import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
+import DialogTransition from "./ui/DialogTransition.vue";
 import LibraryDialog from "./ui/LibraryDialog.vue";
 import StartScreen from "./ui/StartScreen.vue";
 import ToolBar from "./ui/ToolBar.vue";
@@ -157,9 +158,9 @@ onBeforeUnmount(() => {
     <StartScreen v-if="molecule.isEmpty" />
   </PopTransition>
 
-  <PopTransition>
+  <DialogTransition>
     <LibraryDialog v-if="library.isOpen" />
-  </PopTransition>
+  </DialogTransition>
 
   <ToastHost />
 

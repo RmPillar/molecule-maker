@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="T extends string">
-import { onBeforeUnmount, ref, useId, useTemplateRef, watch } from "vue";
+import { useId, useTemplateRef } from "vue";
 import type { Choice } from "./choice";
 import PopTransition from "./PopTransition.vue";
 import ToolButton from "./ToolButton.vue";
+import { usePopup } from "./usePopup";
 
 /**
  * A toolbar button that drops down a menu of options to pick one from
@@ -19,35 +20,14 @@ defineProps<{
 }>();
 const emit = defineEmits<{ "update:modelValue": [value: T] }>();
 
-const open = ref(false);
 const root = useTemplateRef<HTMLElement>("root");
+const open = usePopup(root);
 const menuId = useId();
 
 function pick(value: T) {
   emit("update:modelValue", value);
   open.value = false;
 }
-
-function onPointerDown(event: PointerEvent) {
-  if (!root.value?.contains(event.target as Node)) {
-    open.value = false;
-  }
-}
-function onKeyDown(event: KeyboardEvent) {
-  if (event.key === "Escape") {
-    open.value = false;
-  }
-}
-watch(open, (isOpen) => {
-  if (isOpen) {
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-  } else {
-    document.removeEventListener("pointerdown", onPointerDown, true);
-    document.removeEventListener("keydown", onKeyDown);
-  }
-});
-onBeforeUnmount(() => (open.value = false));
 </script>
 
 <template>

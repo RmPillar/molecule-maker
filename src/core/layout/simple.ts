@@ -76,6 +76,12 @@ function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {
 
   const tree = spanningTree(skeleton, skeletonNeighbours);
   const rings = findRings(tree, skeletonNeighbours);
+  const ringsOf = new Map<AtomId, AtomId[][]>();
+  for (const ring of rings) {
+    for (const id of ring) {
+      ringsOf.set(id, [...(ringsOf.get(id) ?? []), ring]);
+    }
+  }
 
   const positions: Layout = new Map();
   const incoming = new Map<AtomId, Vec3>(); // direction travelled to reach each atom
@@ -158,48 +164,75 @@ function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {
     }
   }
 
-  function placeRing(ring: AtomId[], entry: AtomId) {
-    placedRings.add(ring);
+  /**
+   * Places a ring, and any rings fused to it (sharing a bond), as regular
+   * polygons in one plane, then the atoms hanging off them.
+   */
+  function placeRingSystem(first: AtomId[], entry: AtomId) {
+    placedRings.add(first);
 
-    const start = ring.indexOf(entry);
-    const ordered = [...ring.slice(start), ...ring.slice(0, start)];
+    const start = first.indexOf(entry);
+    const ordered = [...first.slice(start), ...first.slice(0, start)];
     const count = ordered.length;
-    const side =
-      ordered.reduce(
-        (sum, id, i) => sum + length(id, ordered[(i + 1) % count]!),
-        0,
-      ) / count;
-    const radius = side / (2 * Math.sin(Math.PI / count));
+    const radius = sideOf(ordered) / (2 * Math.sin(Math.PI / count));
 
-    // The ring grows forward from the entry atom, in the current drawing plane
+    // The first ring grows forward from the entry atom, in the current plane
     const forward = incoming.get(entry)!;
     const normal = Math.abs(forward.z) > 0.9 ? X : Z;
     const across = normalize(cross(normal, forward));
-    const centre = add(positions.get(entry)!, scale(forward, radius));
+    // The plane the polygons are drawn in (forward may tilt out of `normal`'s)
+    const plane = normalize(cross(forward, across));
+    const centres = new Map<AtomId[], Vec3>([
+      [first, add(positions.get(entry)!, scale(forward, radius))],
+    ]);
 
     ordered.forEach((id, i) => {
-      const angle = Math.PI + (2 * Math.PI * i) / count;
-      const radial = add(
-        scale(forward, Math.cos(angle)),
-        scale(across, Math.sin(angle)),
-      );
       if (i > 0) {
-        positions.set(id, add(centre, scale(radial, radius)));
+        const angle = Math.PI + (2 * Math.PI * i) / count;
+        const radial = add(
+          scale(forward, Math.cos(angle)),
+          scale(across, Math.sin(angle)),
+        );
+        positions.set(id, add(centres.get(first)!, scale(radial, radius)));
       }
-      incoming.set(id, radial);
     });
 
-    ordered.forEach((id, i) => {
+    // Fused rings: each shares a bond with one already placed, and is drawn
+    // on the far side of that bond
+    for (let fused = nextFused(); fused; fused = nextFused()) {
+      const { ring, shared } = fused;
+      placedRings.add(ring);
+      centres.set(ring, placeFused(ring, shared, centres, plane));
+    }
+
+    const system = [...centres.keys()];
+    const members = [...new Set(system.flat())];
+    for (const id of members) {
       const here = positions.get(id)!;
-      for (const other of [
-        ordered[(i + 1) % count]!,
-        ordered[(i + count - 1) % count]!,
-      ]) {
-        used(id).push(normalize(sub(positions.get(other)!, here)));
+      // Pointing out of the system: away from the centre of every ring it's in
+      const radial = normalize(
+        system
+          .filter((ring) => ring.includes(id))
+          .reduce(
+            (sum, ring) => add(sum, normalize(sub(here, centres.get(ring)!))),
+            ZERO,
+          ),
+      );
+      incoming.set(id, radial);
+      for (const ring of system.filter((r) => r.includes(id))) {
+        const k = ring.indexOf(id);
+        for (const other of [
+          ring[(k + 1) % ring.length]!,
+          ring[(k + ring.length - 1) % ring.length]!,
+        ]) {
+          const direction = normalize(sub(positions.get(other)!, here));
+          if (!used(id).some((d) => dot(d, direction) > 0.999)) {
+            used(id).push(direction);
+          }
+        }
       }
 
-      // Substituents point outwards; two of them splay above and below the ring
-      const radial = incoming.get(id)!;
+      // Substituents point outwards; two of them splay above and below
       const unplaced = neighbours(molecule, id).filter(
         (n) => !positions.has(n),
       );
@@ -212,11 +245,77 @@ function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {
         id,
         unplaced.length >= 2 ? [tilted(1), tilted(-1)] : [radial],
       );
-    });
+    }
 
-    for (const id of ordered) {
+    for (const id of members) {
       placeChildren(id, true);
     }
+  }
+
+  /** A ring sharing exactly one bond with placed rings, with the rest free */
+  function nextFused(): { ring: AtomId[]; shared: [AtomId, AtomId] } | null {
+    for (const ring of rings) {
+      if (placedRings.has(ring)) {
+        continue;
+      }
+      const placed = ring.filter((id) => positions.has(id));
+      if (placed.length !== 2) {
+        continue;
+      }
+      const [a, b] = placed as [AtomId, AtomId];
+      const gap = Math.abs(ring.indexOf(a) - ring.indexOf(b));
+      if (gap === 1 || gap === ring.length - 1) {
+        return { ring, shared: [a, b] };
+      }
+    }
+    return null;
+  }
+
+  /** Positions a fused ring's free atoms; returns its centre */
+  function placeFused(
+    ring: AtomId[],
+    [a, b]: [AtomId, AtomId],
+    centres: Map<AtomId[], Vec3>,
+    normal: Vec3,
+  ): Vec3 {
+    const count = ring.length;
+    const pa = positions.get(a)!;
+    const pb = positions.get(b)!;
+    const middle = scale(add(pa, pb), 0.5);
+    // Away from the ring the shared bond already belongs to
+    const neighbourRing = [...centres.keys()].find(
+      (r) => r.includes(a) && r.includes(b),
+    )!;
+    const outward = normalize(sub(middle, centres.get(neighbourRing)!));
+    // Sized to the shared bond so the two rings meet exactly
+    const apothem = distance(pa, pb) / (2 * Math.tan(Math.PI / count));
+    const centre = add(middle, scale(outward, apothem));
+
+    // Walk the ring from b, away from a, rotating about the centre
+    const ib = ring.indexOf(b);
+    const step = ring[(ib + 1) % count] === a ? -1 : 1;
+    const fromB = sub(pb, centre);
+    const angle = (2 * Math.PI) / count;
+    // Walking away from a means rotating opposite to the way that reaches a
+    const reachesA = (direction: number) =>
+      distance(add(centre, rotate(fromB, normal, direction * angle)), pa);
+    const sign = reachesA(-1) < reachesA(1) ? 1 : -1;
+
+    for (let k = 1; k < count - 1; k++) {
+      const id = ring[(ib + step * k + count) % count]!;
+      positions.set(id, add(centre, rotate(fromB, normal, sign * angle * k)));
+    }
+    return centre;
+  }
+
+  /** Average bond length around a ring */
+  function sideOf(ring: AtomId[]): number {
+    return (
+      ring.reduce(
+        (sum, id, i) => sum + length(id, ring[(i + 1) % ring.length]!),
+        0,
+      ) / ring.length
+    );
   }
 
   function placeChildren(id: AtomId, skeletonOnly: boolean) {
@@ -241,9 +340,16 @@ function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {
   }
 
   function expand(id: AtomId, skeletonOnly: boolean) {
-    const ring = rings.get(id);
-    if (ring && !placedRings.has(ring)) {
-      placeRing(ring, id);
+    // A ring entered here, with none of its other atoms placed yet
+    const ring = ringsOf
+      .get(id)
+      ?.find(
+        (r) =>
+          !placedRings.has(r) &&
+          r.every((other) => other === id || !positions.has(other)),
+      );
+    if (ring) {
+      placeRingSystem(ring, id);
     } else {
       placeChildren(id, skeletonOnly);
     }
@@ -309,48 +415,117 @@ function spanningTree(
 }
 
 /**
- * Each bond missing from the spanning tree closes a ring. Rings sharing atoms
- * (fused systems) can't be built in the editor; any after the first are left
- * to the tree layout, which draws their closing bond stretched.
+ * The rings to draw: the smallest set of smallest rings. Fused rings
+ * (naphthalene, indole, purines) come out as their small rings rather than
+ * the outline around them.
+ *
+ * Candidates are the shortest cycle through each bond; they're taken
+ * smallest first, skipping any that's just a combination of rings already
+ * taken (checked with edge sets over GF(2)), until there are as many rings
+ * as the skeleton has (bonds − atoms + 1).
  */
 function findRings(
   tree: SpanningTree,
   neighboursOf: (id: AtomId) => AtomId[],
-): Map<AtomId, AtomId[]> {
-  const rings = new Map<AtomId, AtomId[]>();
-
-  const pathToRoot = (id: AtomId) => {
-    const path = [id];
-    for (
-      let up = tree.parent.get(id);
-      up !== undefined;
-      up = tree.parent.get(up)
-    ) {
-      path.push(up);
-    }
-    return path;
-  };
-
-  for (const a of tree.order) {
+): AtomId[][] {
+  const atoms = tree.order;
+  const edgeIndex = new Map<string, number>();
+  const edgeKey = (a: AtomId, b: AtomId) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+  for (const a of atoms) {
     for (const b of neighboursOf(a)) {
-      if (a > b || tree.parent.get(a) === b || tree.parent.get(b) === a) {
-        continue;
-      }
-      const fromA = pathToRoot(a);
-      const fromB = pathToRoot(b);
-      const common = fromA.find((id) => fromB.includes(id))!;
-      // a → … → common → … → b, then the closing bond b–a
-      const ring = [
-        ...fromA.slice(0, fromA.indexOf(common) + 1),
-        ...fromB.slice(0, fromB.indexOf(common)).reverse(),
-      ];
-      if (ring.every((id) => !rings.has(id))) {
-        for (const id of ring) {
-          rings.set(id, ring);
-        }
+      if (a < b) {
+        edgeIndex.set(edgeKey(a, b), edgeIndex.size);
       }
     }
   }
+  const ringCount = edgeIndex.size - atoms.length + 1;
+  if (ringCount <= 0) {
+    return [];
+  }
 
+  // Shortest path a → b without using the bond a–b itself
+  const shortestPath = (a: AtomId, b: AtomId): AtomId[] | null => {
+    const previous = new Map<AtomId, AtomId>([[a, a]]);
+    const queue = [a];
+    for (let i = 0; i < queue.length && !previous.has(b); i++) {
+      const current = queue[i]!;
+      for (const next of neighboursOf(current)) {
+        if (current === a && next === b) {
+          continue;
+        }
+        if (!previous.has(next)) {
+          previous.set(next, current);
+          queue.push(next);
+        }
+      }
+    }
+    if (!previous.has(b)) {
+      return null;
+    }
+    const path = [b];
+    for (let at = b; at !== a; at = previous.get(at)!) {
+      path.push(previous.get(at)!);
+    }
+    return path.reverse();
+  };
+
+  const candidates = new Map<string, AtomId[]>();
+  for (const key of edgeIndex.keys()) {
+    const [a, b] = key.split("-").map(Number) as [AtomId, AtomId];
+    const ring = shortestPath(a, b);
+    if (ring) {
+      candidates.set([...ring].sort((x, y) => x - y).join(","), ring);
+    }
+  }
+
+  const edgesOf = (ring: AtomId[]) => {
+    const bits = new Set<number>();
+    ring.forEach((id, i) =>
+      bits.add(edgeIndex.get(edgeKey(id, ring[(i + 1) % ring.length]!))!),
+    );
+    return bits;
+  };
+  // Row-reduced basis: pivot edge → edge set
+  const basis = new Map<number, Set<number>>();
+  const independent = (edges: Set<number>) => {
+    let row = new Set(edges);
+    for (;;) {
+      const pivot = Math.max(...row);
+      const existing = basis.get(pivot);
+      if (!existing) {
+        basis.set(pivot, row);
+        return true;
+      }
+      const next = new Set(row);
+      for (const edge of existing) {
+        if (next.has(edge)) {
+          next.delete(edge);
+        } else {
+          next.add(edge);
+        }
+      }
+      if (next.size === 0) {
+        return false;
+      }
+      row = next;
+    }
+  };
+
+  const rings: AtomId[][] = [];
+  for (const ring of [...candidates.values()].sort(
+    (a, b) => a.length - b.length,
+  )) {
+    if (independent(edgesOf(ring))) {
+      rings.push(ring);
+      if (rings.length === ringCount) {
+        break;
+      }
+    }
+  }
   return rings;
+}
+
+/** Rotates `v` (perpendicular to `axis`) by `angle` about the unit `axis` */
+function rotate(v: Vec3, axis: Vec3, angle: number): Vec3 {
+  return add(scale(v, Math.cos(angle)), scale(cross(axis, v), Math.sin(angle)));
 }

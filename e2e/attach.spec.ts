@@ -31,9 +31,8 @@ test("saves to My molecules, then attaches one where the user clicks", async ({
   await menu.getByRole("button", { name: "Oxygen" }).click();
   await expect(page.getByTestId("molecule-name")).toHaveText("methanol");
 
-  const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save" }).click();
-  await downloading;
+  await page.getByRole("menuitem", { name: /Save to My molecules/ }).click();
   await expect(page.getByTestId("toast")).toContainText("My molecules");
 
   // Starting again numbers from 1

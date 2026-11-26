@@ -6,7 +6,7 @@ import { useSavedStore } from "../stores/saved";
 import { useToastStore } from "../stores/toast";
 import { pickMoleculeFile, readMoleculeFile } from "./filePicker";
 
-/** New, save (to a file and My molecules), and open a file */
+/** New, save to My molecules, download to a file, and open a file */
 export function useFileActions() {
   const molecule = useMoleculeStore();
   const interaction = useInteractionStore();
@@ -21,7 +21,8 @@ export function useFileActions() {
     }
   }
 
-  function save() {
+  /** Downloads the molecule as a .molecule.json file */
+  function download() {
     if (molecule.isEmpty) {
       return;
     }
@@ -35,11 +36,19 @@ export function useFileActions() {
     link.download = name;
     link.click();
     URL.revokeObjectURL(url);
+    toast.show(`Downloaded ${name}`);
+  }
 
+  /** Saves the molecule to My molecules (kept in this browser) */
+  function saveToLibrary() {
+    if (molecule.isEmpty) {
+      return;
+    }
+    const name = info.name ?? "the molecule";
     if (saved.save(molecule.molecule, info.name)) {
-      toast.show(`Saved ${name} and added it to My molecules`);
+      toast.show(`Saved ${name} to My molecules`);
     } else {
-      toast.show(`Saved ${name}, but couldn't add it to My molecules`, "error");
+      toast.show(`Couldn't save ${name} to My molecules`, "error");
     }
   }
 
@@ -59,5 +68,5 @@ export function useFileActions() {
     pickMoleculeFile((file) => void openFile(file));
   }
 
-  return { newMolecule, save, openFile, pickFile };
+  return { newMolecule, download, saveToLibrary, openFile, pickFile };
 }

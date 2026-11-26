@@ -60,6 +60,7 @@ test("saves to a file and opens it again", async ({ page }) => {
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("menuitem", { name: /Download file/ }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("propan-2-one.molecule.json");
   const path = await download.path();
@@ -117,4 +118,70 @@ test("remembers the display mode", async ({ page }) => {
   await expect(
     page.getByRole("menuitemradio", { name: "Realistic" }),
   ).toHaveAttribute("aria-checked", "true");
+});
+
+test("saves to My molecules without downloading", async ({ page }) => {
+  await open(page);
+  let downloaded = false;
+  page.on("download", () => (downloaded = true));
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("menuitem", { name: /Save to My molecules/ }).click();
+  await expect(page.getByTestId("toast")).toHaveText(
+    /Saved methane to My molecules/,
+  );
+  await expect(page.getByRole("menu", { name: "Save" })).toBeHidden();
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(
+    page.getByTestId("library-dialog").getByTestId("saved-list"),
+  ).toContainText("methane");
+  expect(downloaded).toBe(false);
+});
+
+test("the library's backdrop fades in without scaling", async ({ page }) => {
+  await open(page);
+  const transforms = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('nav [aria-label="Library"]')!.click();
+    // A couple of frames into the opening animation
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 40)));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    return {
+      backdrop: getComputedStyle(dialog.parentElement!).transform,
+      panel: getComputedStyle(dialog).transform,
+    };
+  });
+
+  expect(transforms.backdrop).toBe("none");
+  expect(transforms.panel).not.toBe("none");
+});
+
+test("⌘S saves to My molecules and ⇧⌘S downloads", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => 0);
+
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByTestId("toast")).toHaveText(
+    /Saved methane to My molecules/,
+  );
+
+  const downloading = page.waitForEvent("download");
+  await page.keyboard.press("ControlOrMeta+Shift+s");
+  expect((await downloading).suggestedFilename()).toBe("methane.molecule.json");
+});
+
+test("the library has biological molecules in their own sections", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const dialog = page.getByTestId("library-dialog");
+  const aminoAcids = dialog.locator('[data-library-group="amino-acids"]');
+  await expect(aminoAcids).toContainText("Amino acids");
+
+  await aminoAcids.getByRole("button", { name: /^Glycine/ }).click();
+  await expect(page.getByTestId("formula")).toHaveText("C2H5NO2");
+  await expect(page.getByTestId("molecule-name")).toHaveText(
+    "aminoacetic acid",
+  );
 });

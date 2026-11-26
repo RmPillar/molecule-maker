@@ -10,8 +10,9 @@ import { useInteractionStore } from "../stores/interaction";
 import { useLibraryStore } from "../stores/library";
 import { useMoleculeStore } from "../stores/molecule";
 import ToolButton from "./ToolButton.vue";
-import type { Choice } from "./choice";
+import type { Choice, MenuAction } from "./choice";
 import ToolChoice from "./ToolChoice.vue";
+import ToolMenu from "./ToolMenu.vue";
 import { useElementColor } from "./useElementColor";
 import { useFileActions } from "./useFileActions";
 
@@ -53,6 +54,21 @@ const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = isMac ? "⌘" : "Ctrl+";
+
+const saveActions: MenuAction[] = [
+  {
+    label: "Save to My molecules",
+    hint: "Kept in this browser, ready to open or attach",
+    shortcut: `${mod}S`,
+    run: () => files.saveToLibrary(),
+  },
+  {
+    label: "Download file",
+    hint: "A .molecule.json file you can keep or share",
+    shortcut: isMac ? "⇧⌘S" : "Ctrl+Shift+S",
+    run: () => files.download(),
+  },
+];
 
 const shapeBusy = computed(
   () => display.mode === "realistic" && display.status !== "ready",
@@ -106,12 +122,11 @@ const shapeBusy = computed(
         />
       </svg>
     </ToolButton>
-    <ToolButton
+    <ToolMenu
       label="Save"
-      hint="Save to a file"
-      :shortcut="`${mod}S`"
+      hint="Save or download"
+      :actions="saveActions"
       :disabled="molecule.isEmpty"
-      @click="files.save()"
     >
       <svg
         viewBox="0 0 20 20"
@@ -127,7 +142,7 @@ const shapeBusy = computed(
           d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M3.5 13.5v1.5A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-1.5"
         />
       </svg>
-    </ToolButton>
+    </ToolMenu>
     <ToolButton
       label="Library"
       hint="Library of common molecules"

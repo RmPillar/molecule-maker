@@ -43,7 +43,7 @@ const options = elementOptions();
       </template>
 
       <h3 class="mt-6 mb-2 text-sm font-medium text-zinc-300">
-        Or start from a common molecule
+        Or start from a known molecule
       </h3>
       <LibraryList :loading-id="library.loadingId" @pick="library.pick" />
     </div>

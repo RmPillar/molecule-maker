@@ -102,7 +102,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
       </section>
 
       <section>
-        <h3 class="mb-2 text-sm font-medium text-zinc-300">Common molecules</h3>
+        <h3 class="mb-2 text-sm font-medium text-zinc-300">
+          Starter molecules
+        </h3>
         <LibraryList :loading-id="library.loadingId" @pick="library.pick" />
       </section>
     </div>

@@ -29,7 +29,11 @@ export function useShortcuts() {
       }
     } else if (mod && key === "s") {
       event.preventDefault();
-      files.save();
+      if (event.shiftKey) {
+        files.download();
+      } else {
+        files.saveToLibrary();
+      }
     } else if (mod && key === "o") {
       event.preventDefault();
       files.pickFile();

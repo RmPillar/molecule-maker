@@ -12,9 +12,11 @@ vi.mock("../../src/chem/services", () => ({
 const { useFileActions } = await import("../../src/ui/useFileActions");
 const { useMoleculeStore } = await import("../../src/stores/molecule");
 const { useToastStore } = await import("../../src/stores/toast");
+const { useSavedStore } = await import("../../src/stores/saved");
 
 describe("useFileActions", () => {
   beforeEach(() => {
+    localStorage.clear();
     setActivePinia(createPinia());
   });
 
@@ -70,8 +72,27 @@ describe("useFileActions", () => {
       clicks.push(this.download);
     });
 
-    useFileActions().save();
+    useFileActions().download();
 
     expect(clicks).toEqual(["propan-2-ol.molecule.json"]);
+    // Downloading alone doesn't add to My molecules
+    expect(useSavedStore().molecules).toEqual([]);
+  });
+
+  it("saves to My molecules without downloading", () => {
+    localStorage.clear();
+    const molecule = useMoleculeStore();
+    molecule.reset(DEMOS.propan2ol!());
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+
+    useFileActions().saveToLibrary();
+
+    expect(click).not.toHaveBeenCalled();
+    expect(useSavedStore().molecules.map((entry) => entry.name)).toEqual([
+      "propan-2-ol",
+    ]);
+    expect(useToastStore().toast?.message).toBe(
+      "Saved propan-2-ol to My molecules",
+    );
   });
 });
