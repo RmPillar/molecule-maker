@@ -21,10 +21,10 @@ const sections = computed(() =>
   })).filter((section) => section.entries.length > 0),
 );
 
-// Each section is an accordion; everyday molecules start open. While
+// Each section is an accordion, all closed to start with. While
 // searching, every section with a match is shown open, and clearing the
 // search goes back to the ones the user had open.
-const opened = ref(new Set<string>(["everyday"]));
+const opened = ref(new Set<string>());
 const searching = computed(() => props.query.trim() !== "");
 const isOpen = (id: string) => searching.value || opened.value.has(id);
 

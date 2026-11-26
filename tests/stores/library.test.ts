@@ -4,9 +4,15 @@ import { createMolecule } from "../../src/core/molecule";
 import { MoleculeBuilder } from "../../src/core/builder";
 
 const parse = vi.fn();
+const byFormula = vi.fn();
+const byName = vi.fn();
 vi.mock("../../src/chem/services", () => ({
   chemClient: () => ({ parse, smiles: () => new Promise(() => {}) }),
-  pubchemClient: () => ({ lookup: () => new Promise(() => {}) }),
+  pubchemClient: () => ({
+    lookup: () => new Promise(() => {}),
+    byFormula,
+    byName,
+  }),
 }));
 
 const { useLibraryStore } = await import("../../src/stores/library");
@@ -121,5 +127,107 @@ describe("library store", () => {
     ]);
     molecule.undo();
     expect(molecule.molecule.atoms).toHaveLength(1);
+  });
+
+  describe("building from typed text", () => {
+    beforeEach(() => {
+      byFormula.mockReset().mockResolvedValue(null);
+      byName.mockReset().mockResolvedValue(null);
+    });
+
+    it("reads a condensed formula without asking PubChem", async () => {
+      const molecule = useMoleculeStore();
+      const library = useLibraryStore();
+      molecule.reset(createMolecule("N"));
+
+      expect(await library.build(" CH3OH ")).toBe(true);
+
+      expect(parse).toHaveBeenCalledWith("[CH3][OH]");
+      expect(byFormula).not.toHaveBeenCalled();
+      expect(byName).not.toHaveBeenCalled();
+      // The mocked parse gives ethanol's skeleton, filled with hydrogens
+      expect(molecule.molecule.atoms).toHaveLength(9);
+      expect(library.building).toBe(false);
+      molecule.undo();
+      expect(molecule.molecule.atoms).toEqual([{ id: 1, element: "N" }]);
+    });
+
+    it("builds the best-known compound for a molecular formula", async () => {
+      byFormula.mockResolvedValue({
+        cid: 887,
+        title: "Methanol",
+        smiles: "CO",
+      });
+
+      expect(await useLibraryStore().build("CH4O")).toBe(true);
+
+      expect(byFormula).toHaveBeenCalledWith("CH4O");
+      expect(parse).toHaveBeenCalledWith("CO");
+      expect(useToastStore().toast?.message).toBe(
+        "Methanol: the best-known compound that is CH4O",
+      );
+    });
+
+    it("echoes a plain formula as typed, otherwise in Hill order", async () => {
+      byFormula.mockResolvedValue({
+        cid: 1118,
+        title: "Sulfuric Acid",
+        smiles: "OS(=O)(=O)O",
+      });
+      await useLibraryStore().build("H2SO4");
+      expect(byFormula).toHaveBeenCalledWith("H2O4S");
+      expect(useToastStore().toast?.message).toBe(
+        "Sulfuric Acid: the best-known compound that is H2SO4",
+      );
+
+      await useLibraryStore().build("(CH3)2SO");
+      expect(useToastStore().toast?.message).toContain("that is C2H6OS");
+    });
+
+    it("falls back to a name search", async () => {
+      byName.mockResolvedValue({ cid: 887, title: "Methanol", smiles: "CO" });
+
+      expect(await useLibraryStore().build("methanol")).toBe(true);
+
+      expect(byName).toHaveBeenCalledWith("methanol");
+      expect(parse).toHaveBeenCalledWith("CO");
+    });
+
+    it("says when nothing matches and keeps the molecule", async () => {
+      const molecule = useMoleculeStore();
+      molecule.reset(createMolecule("N"));
+
+      expect(await useLibraryStore().build("xyzzy")).toBe(false);
+
+      expect(molecule.molecule.atoms).toHaveLength(1);
+      expect(useToastStore().toast).toMatchObject({
+        kind: "error",
+        message: "Couldn't find a molecule for “xyzzy”",
+      });
+    });
+
+    it("says when PubChem can't be reached", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      byName.mockRejectedValue(new Error("offline"));
+
+      expect(await useLibraryStore().build("xyzzy")).toBe(false);
+
+      expect(useToastStore().toast).toMatchObject({
+        kind: "error",
+        message: "Couldn't reach PubChem to look up “xyzzy”",
+      });
+    });
+
+    it("attaches the built molecule when picking one to attach", async () => {
+      const molecule = useMoleculeStore();
+      const library = useLibraryStore();
+      molecule.reset(createMolecule("C"));
+      library.openForAttach(1);
+
+      await library.build("CH3OH");
+
+      expect(useInteractionStore().state.kind).toBe("attach");
+      expect(molecule.molecule.atoms).toHaveLength(1);
+    });
   });
 });

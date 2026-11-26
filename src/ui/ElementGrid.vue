@@ -3,13 +3,17 @@ import type { ElementSymbol } from "../core/elements";
 import type { ElementOption } from "../core/menus";
 import { useElementColor } from "./useElementColor";
 
-defineProps<{ options: readonly ElementOption[] }>();
+defineProps<{
+  options: readonly ElementOption[];
+  /** One line that wraps when it runs out of room, instead of five columns */
+  row?: boolean;
+}>();
 const emit = defineEmits<{ pick: [symbol: ElementSymbol] }>();
 const swatch = useElementColor();
 </script>
 
 <template>
-  <div class="grid grid-cols-5 gap-1.5">
+  <div :class="row ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-5 gap-1.5'">
     <button
       v-for="option in options"
       :key="option.symbol"

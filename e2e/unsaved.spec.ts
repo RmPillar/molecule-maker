@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickAtom, open } from "./helpers";
+import { clickAtom, open, openSection } from "./helpers";
 
 const unsaved = (page: Page) => page.getByTestId("unsaved-dialog");
 const newMolecule = (page: Page) =>
@@ -14,6 +14,7 @@ async function replaceAtom(page: Page, id: number, element: string) {
 
 async function openFromLibrary(page: Page, name: RegExp) {
   await page.getByRole("button", { name: "Library", exact: true }).click();
+  await openSection(page.getByTestId("library-dialog"));
   await page
     .getByTestId("library-dialog")
     .getByRole("button", { name })

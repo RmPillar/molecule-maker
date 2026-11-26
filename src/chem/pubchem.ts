@@ -17,6 +17,13 @@ export interface Compound {
   readonly pageUrl: string;
 }
 
+/** A compound found by formula or name, with the structure to build */
+export interface FoundStructure {
+  readonly cid: number;
+  readonly title: string;
+  readonly smiles: string;
+}
+
 export type LookupResult =
   | { readonly status: "found"; readonly compound: Compound }
   | { readonly status: "not-found" };
@@ -36,12 +43,14 @@ interface Stored {
 }
 
 /**
- * Looks compounds up on PubChem by SMILES. Results are cached in memory
+ * Looks compounds up on PubChem by SMILES, and finds structures by formula
+ * or name. Results are cached in memory
  * and in localStorage (when available), and requests are spaced out to
  * respect PubChem's rate limit.
  */
 export class PubChemClient {
   private memory = new Map<string, LookupResult>();
+  private structures = new Map<string, FoundStructure | null>();
   private lastRequest = Promise.resolve(0);
 
   constructor(
@@ -65,6 +74,51 @@ export class PubChemClient {
 
     this.memory.set(smiles, result);
     this.writeStorage(smiles, result);
+    return result;
+  }
+
+  /**
+   * The best-known compound with a molecular formula ("C4H10" gives
+   * butane): PubChem lists the most referenced first. Null if none.
+   */
+  byFormula(
+    formula: string,
+    signal?: AbortSignal,
+  ): Promise<FoundStructure | null> {
+    return this.structure(
+      `compound/fastformula/${encodeURIComponent(formula)}`,
+      signal,
+    );
+  }
+
+  /** A compound by name ("aspirin"), or null if PubChem doesn't know it */
+  byName(name: string, signal?: AbortSignal): Promise<FoundStructure | null> {
+    return this.structure(`compound/name/${encodeURIComponent(name)}`, signal);
+  }
+
+  private async structure(
+    search: string,
+    signal?: AbortSignal,
+  ): Promise<FoundStructure | null> {
+    const cached = this.structures.get(search);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const data = await this.get<{
+      PropertyTable: {
+        Properties: { CID: number; Title?: string; SMILES?: string }[];
+      };
+    }>(`${search}/property/SMILES,Title/JSON?MaxRecords=1`, signal);
+    const found = data?.PropertyTable.Properties[0];
+    const result =
+      found?.SMILES && found.CID
+        ? {
+            cid: found.CID,
+            title: found.Title ?? `CID ${found.CID}`,
+            smiles: found.SMILES,
+          }
+        : null;
+    this.structures.set(search, result);
     return result;
   }
 

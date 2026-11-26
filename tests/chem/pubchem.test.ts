@@ -230,3 +230,46 @@ describe("PubChemClient", () => {
     expect(times[2]! - times[0]!).toBeGreaterThanOrEqual(400);
   });
 });
+
+describe("PubChemClient structure search", () => {
+  const BUTANE = {
+    PropertyTable: {
+      Properties: [{ CID: 7843, SMILES: "CCCC", Title: "Butane" }],
+    },
+  };
+
+  it("finds the best-known compound with a formula", async () => {
+    const fetcher = fakeFetch({ "fastformula/C4H10/": () => json(BUTANE) });
+    const client = new PubChemClient(fetcher, null);
+
+    expect(await client.byFormula("C4H10")).toEqual({
+      cid: 7843,
+      title: "Butane",
+      smiles: "CCCC",
+    });
+    expect(String(fetcher.mock.calls[0]![0])).toContain(
+      "/compound/fastformula/C4H10/property/SMILES,Title/JSON?MaxRecords=1",
+    );
+
+    await client.byFormula("C4H10");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds a compound by name", async () => {
+    const fetcher = fakeFetch({
+      "name/acetic%20acid/": () =>
+        json({
+          PropertyTable: {
+            Properties: [{ CID: 176, SMILES: "CC(=O)O", Title: "Acetic Acid" }],
+          },
+        }),
+    });
+    const found = await new PubChemClient(fetcher, null).byName("acetic acid");
+    expect(found?.smiles).toBe("CC(=O)O");
+  });
+
+  it("is null when nothing matches", async () => {
+    const fetcher = fakeFetch({ "name/": () => json({}, 404) });
+    expect(await new PubChemClient(fetcher, null).byName("xyzzy")).toBeNull();
+  });
+});

@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers";
+import { open, openSection } from "./helpers";
 
 test("starts from the library and survives a reload", async ({ page }) => {
   await open(page, "/", {}, { startWith: null });
   const start = page.getByTestId("start-screen");
   await expect(start).toBeVisible();
 
+  await openSection(start);
   await start.getByRole("button", { name: /Ethanol/ }).click();
   await expect(start).toBeHidden();
   await expect(page.getByTestId("molecule-name")).toHaveText("ethanol");
@@ -32,6 +33,7 @@ test("the library dialog replaces the molecule, and undo brings it back", async 
 
   await page.getByRole("button", { name: "Library" }).click();
   const dialog = page.getByTestId("library-dialog");
+  await openSection(dialog);
   await dialog.getByRole("button", { name: /Benzene/ }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("molecule-name")).toHaveText("benzene");
@@ -52,6 +54,7 @@ test("Escape closes the library dialog", async ({ page }) => {
 test("saves to a file and opens it again", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Library" }).click();
+  await openSection(page.getByTestId("library-dialog"));
   await page
     .getByTestId("library-dialog")
     .getByRole("button", { name: /Propanone/ })
@@ -197,8 +200,8 @@ test("the library has biological molecules in their own sections", async ({
   const header = (section: typeof everyday) =>
     section.locator("button[aria-expanded]");
 
-  // Sections are accordions: everyday starts open, the rest closed
-  await expect(header(everyday)).toHaveAttribute("aria-expanded", "true");
+  // Sections are accordions, all closed to start with
+  await expect(header(everyday)).toHaveAttribute("aria-expanded", "false");
   await expect(header(aminoAcids)).toHaveAttribute("aria-expanded", "false");
   await expect(header(aminoAcids)).toContainText("Amino acids");
   const glycine = aminoAcids.getByRole("button", { name: /^Glycine/ });
@@ -297,9 +300,10 @@ test("searches the library by name", async ({ page }) => {
   // Escape clears the search, then closes
   await page.keyboard.press("Escape");
   await expect(search).toHaveValue("");
-  await expect(dialog.getByRole("button", { name: /^Benzene/ })).toBeVisible();
-  // Searching opened the sugars; clearing it puts them back as they were
+  // Searching opened the sections; clearing it puts them back as they were
+  await expect(dialog.getByRole("button", { name: /^Benzene/ })).toBeHidden();
   await expect(dialog.getByRole("button", { name: /^Glucose/ })).toBeHidden();
+  await expect(dialog.getByText("Starter molecules")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });

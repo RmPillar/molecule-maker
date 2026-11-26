@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atomPosition, clickAtom, open } from "./helpers";
+import { atomPosition, clickAtom, open, openSection } from "./helpers";
 
 test("replaces an atom, removing hydrogens that no longer fit", async ({
   page,
@@ -93,6 +93,7 @@ test("previews and attaches in realistic mode too", async ({ page }) => {
     .getByTestId("atom-menu")
     .getByRole("button", { name: "Attach a molecule…" })
     .click();
+  await openSection(page.getByTestId("library-dialog"));
   await page
     .getByTestId("library-dialog")
     .getByRole("button", { name: /^Ethanol/ })

@@ -6,6 +6,7 @@ import { LIBRARY } from "../library";
 import { useLibraryStore } from "../stores/library";
 import { useMoleculeStore } from "../stores/molecule";
 import { useSavedStore } from "../stores/saved";
+import FormulaInput from "./FormulaInput.vue";
 import LibraryList from "./LibraryList.vue";
 import SavedList from "./SavedList.vue";
 import SeparateAtomPicker from "./SeparateAtomPicker.vue";
@@ -167,6 +168,28 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
         <SeparateAtomPicker @pick="library.addSeparate" />
       </section>
 
+      <p
+        v-if="searching && savedMatches === 0 && starterMatches === 0"
+        class="mb-5 text-sm text-zinc-500"
+        data-testid="library-no-matches"
+      >
+        No molecules match “{{ query.trim() }}”.
+      </p>
+      <section
+        v-if="!searching || (savedMatches === 0 && starterMatches === 0)"
+        class="mb-5"
+        data-testid="formula-section"
+      >
+        <h3 class="text-sm font-medium text-zinc-300">
+          From a formula or name
+        </h3>
+        <p class="mb-2 text-xs text-zinc-500">
+          Write it out (CH3CH2OH) for that exact structure. A molecular formula
+          (C2H6O) gives the best-known compound with it.
+        </p>
+        <FormulaInput :initial="searching ? query.trim() : ''" />
+      </section>
+
       <section v-if="!searching || savedMatches > 0" class="mb-5">
         <h3 class="mb-2 text-sm font-medium text-zinc-300">My molecules</h3>
         <SavedList
@@ -190,13 +213,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
         />
       </section>
 
-      <p
-        v-if="searching && savedMatches === 0 && starterMatches === 0"
-        class="py-6 text-center text-sm text-zinc-500"
-        data-testid="library-no-matches"
-      >
-        No molecules match “{{ query.trim() }}”.
-      </p>
     </div>
   </div>
 </template>

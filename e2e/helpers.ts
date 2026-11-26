@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type Experience from "../src/render/Experience";
 
 declare global {
@@ -147,4 +147,12 @@ export async function clickBond(page: Page, a: number, b: number) {
       return;
     }
   }
+}
+
+/** Opens a starter section's accordion (all start closed) */
+export async function openSection(scope: Locator, group = "everyday") {
+  await scope
+    .locator(`[data-library-group="${group}"]`)
+    .locator("button[aria-expanded]")
+    .click();
 }

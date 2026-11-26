@@ -4,6 +4,7 @@ import { useInteractionStore } from "../stores/interaction";
 import { useLibraryStore } from "../stores/library";
 import { useSavedStore } from "../stores/saved";
 import ElementGrid from "./ElementGrid.vue";
+import FormulaInput from "./FormulaInput.vue";
 import LibraryList from "./LibraryList.vue";
 import SavedList from "./SavedList.vue";
 
@@ -31,8 +32,17 @@ const options = elementOptions();
       <h3 class="mt-5 mb-2 text-sm font-medium text-zinc-300">
         Start with an atom
       </h3>
-      <div class="max-w-xs">
-        <ElementGrid :options="options" @pick="interaction.start" />
+      <ElementGrid :options="options" row @pick="interaction.start" />
+
+      <h3 class="mt-6 text-sm font-medium text-zinc-300">
+        Or type a formula or name
+      </h3>
+      <p class="mb-2 text-xs text-zinc-500">
+        Write it out (CH3CH2OH) for that exact structure. A molecular formula
+        (C2H6O) gives the best-known compound with it.
+      </p>
+      <div class="max-w-md">
+        <FormulaInput />
       </div>
 
       <template v-if="saved.molecules.length > 0">
