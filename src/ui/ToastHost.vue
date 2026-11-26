@@ -15,11 +15,11 @@ const toasts = useToastStore();
       <div
         v-if="toasts.toast"
         :key="toasts.toast.id"
-        class="pointer-events-auto flex max-w-lg items-center gap-3 rounded-xl border px-4 py-2.5 text-sm"
+        class="pointer-events-auto flex max-w-lg items-center gap-3 panel-border rounded-xl px-4 py-2.5 text-sm"
         :class="
           toasts.toast.kind === 'error'
-            ? 'border-transparent bg-red-950 text-red-100'
-            : 'border-transparent bg-zinc-900 text-zinc-100'
+            ? 'bg-red-950 text-red-100'
+            : 'bg-zinc-900 text-zinc-100'
         "
         data-testid="toast"
       >

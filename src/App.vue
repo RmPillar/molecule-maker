@@ -5,10 +5,13 @@ import {
   onMounted,
   useTemplateRef,
   watch,
+  watchEffect,
 } from "vue";
 import { insetsFor } from "./render/framing";
+import { THEME_FADE_SECONDS } from "./theme";
 import { demoFromUrl } from "./dev/demos";
 import Experience from "./render/Experience";
+import { useDisplayStore } from "./stores/display";
 import { useInteractionStore } from "./stores/interaction";
 import { useLibraryStore } from "./stores/library";
 import { useMoleculeStore } from "./stores/molecule";
@@ -17,7 +20,7 @@ import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
 import LibraryDialog from "./ui/LibraryDialog.vue";
 import StartScreen from "./ui/StartScreen.vue";
-import Toolbar from "./ui/Toolbar.vue";
+import ToolBar from "./ui/ToolBar.vue";
 import ToastHost from "./ui/ToastHost.vue";
 import FloatingPanel from "./ui/FloatingPanel.vue";
 import InfoPanel from "./ui/InfoPanel.vue";
@@ -45,8 +48,29 @@ if (demo) {
 
 useShortcuts();
 
+// The page (outside the canvas) follows the theme too
+const display = useDisplayStore();
+watchEffect(() => {
+  document.documentElement.dataset.theme = display.resolvedTheme;
+});
+// Colours cross-fade while the theme changes (not on load)
+let themeFade: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => display.resolvedTheme,
+  () => {
+    const root = document.documentElement;
+    root.classList.add("theme-changing");
+    clearTimeout(themeFade);
+    themeFade = setTimeout(
+      () => root.classList.remove("theme-changing"),
+      THEME_FADE_SECONDS * 1000 + 50,
+    );
+  },
+  { flush: "sync" },
+);
+
 // Frame the molecule in the space the toolbar and info panel leave free
-const toolbar = useTemplateRef<InstanceType<typeof Toolbar>>("toolbar");
+const toolbar = useTemplateRef<InstanceType<typeof ToolBar>>("toolbar");
 const infoPanel = useTemplateRef<InstanceType<typeof InfoPanel>>("infoPanel");
 const toolbarRect = useElementRect(
   computed(() => toolbar.value?.$el as HTMLElement | undefined),
@@ -119,7 +143,13 @@ onBeforeUnmount(() => {
   <PopTransition>
     <ChooseBanner
       v-if="interaction.state.kind === 'choose'"
-      :pieces="interaction.state.fragments.length"
+      key="choose"
+      :message="`Removing this atom splits the molecule into ${interaction.state.fragments.length} pieces. Click the one to keep.`"
+    />
+    <ChooseBanner
+      v-else-if="interaction.state.kind === 'attach'"
+      key="attach"
+      message="Click the atom on the new molecule that should bond on."
     />
   </PopTransition>
 
@@ -143,5 +173,5 @@ onBeforeUnmount(() => {
   </PopTransition>
 
   <!-- Centred with margins, not a transform, so its measured rect is right -->
-  <Toolbar ref="toolbar" class="fixed inset-x-0 top-4 z-20 mx-auto w-fit" />
+  <ToolBar ref="toolbar" class="fixed inset-x-0 top-4 z-20 mx-auto w-fit" />
 </template>

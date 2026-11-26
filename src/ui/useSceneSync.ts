@@ -1,7 +1,9 @@
 import { watch } from "vue";
 import { resolveLayout } from "../chem/layouts";
 import { chemClient } from "../chem/services";
+import { besideLayout, type Layout } from "../core/layout/layout";
 import { layoutSimple } from "../core/layout/simple";
+import type { Molecule } from "../core/molecule";
 import type World from "../render/World";
 import { useDisplayStore } from "../stores/display";
 import { useInteractionStore } from "../stores/interaction";
@@ -28,20 +30,34 @@ export function connectScene(world: World): () => void {
 
   async function refresh({ modeChanged = false } = {}) {
     const token = ++request;
-    const target = molecule.molecule;
+    const current = molecule.molecule;
+    // While attaching, the picked molecule is shown beside this one
+    const incoming = interaction.incoming;
+    const target: Molecule = incoming
+      ? {
+          atoms: [...current.atoms, ...incoming.atoms],
+          bonds: [...current.bonds, ...incoming.bonds],
+          nextId: incoming.nextId,
+        }
+      : current;
     const mode = display.mode;
     if (mode === "realistic") {
       display.status = "calculating";
     }
 
-    let layout;
     let failed = false;
-    try {
-      layout = await resolveLayout(target, mode, world.layout, chem);
-    } catch (error) {
-      console.warn(error);
-      layout = layoutSimple(target);
-      failed = true;
+    const layoutOf = async (part: Molecule, shown: Layout) => {
+      try {
+        return await resolveLayout(part, mode, shown, chem);
+      } catch (error) {
+        console.warn(error);
+        failed = true;
+        return layoutSimple(part);
+      }
+    };
+    let layout = await layoutOf(current, world.layout);
+    if (incoming) {
+      layout = besideLayout(layout, await layoutOf(incoming, world.layout));
     }
     // A newer edit or mode change has superseded this one
     if (token !== request) {
@@ -78,8 +94,23 @@ export function connectScene(world: World): () => void {
       { immediate: true },
     ),
     watch(
+      () => interaction.incoming,
+      () => void refresh(),
+    ),
+    watch(
+      () => interaction.attachPreview,
+      (preview) => world.view.setAttachPreview(preview),
+    ),
+    watch(
       () => display.mode,
       () => void refresh({ modeChanged: true }),
+    ),
+    watch(
+      () => display.resolvedTheme,
+      (theme, previous) =>
+        // Fade on a change; start in the right colours on load
+        world.setTheme(theme, { animate: previous !== undefined }),
+      { immediate: true },
     ),
     watch(
       () => display.fitRequests,

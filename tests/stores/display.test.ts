@@ -43,4 +43,20 @@ describe("display store", () => {
     display.setInfoOpen(false);
     expect(display.infoOpen).toBe(false);
   });
+
+  it("resolves the theme, following the system in auto", () => {
+    const display = useDisplayStore();
+    expect(display.theme).toBe("auto");
+
+    display.systemDark = true;
+    expect(display.resolvedTheme).toBe("dark");
+    display.systemDark = false;
+    expect(display.resolvedTheme).toBe("light");
+
+    display.setTheme("dark");
+    expect(display.resolvedTheme).toBe("dark");
+    display.setTheme("light");
+    display.systemDark = true;
+    expect(display.resolvedTheme).toBe("light");
+  });
 });

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   readAutosave,
   readPrefs,
+  readSaved,
   writeAutosave,
   writePrefs,
+  writeSaved,
 } from "../src/persistence";
 import { EMPTY_MOLECULE } from "../src/core/molecule";
 import { DEMOS } from "../src/dev/demos";
@@ -94,5 +96,65 @@ describe("prefs", () => {
       JSON.stringify({ infoOpen: "nope" }),
     );
     expect(readPrefs(storage)).toEqual({});
+  });
+});
+
+describe("My molecules storage", () => {
+  it("round-trips the saved list", () => {
+    const storage = memoryStorage();
+    const saved = [
+      {
+        id: "a",
+        name: "ethanoic acid",
+        formula: "C2H4O2",
+        savedAt: 1_700_000_000_000,
+        molecule: DEMOS.ethanoicAcid!(),
+      },
+    ];
+
+    expect(writeSaved(saved, storage)).toBe(true);
+    expect(readSaved(storage)).toEqual(saved);
+  });
+
+  it("skips damaged entries and survives junk", () => {
+    const storage = memoryStorage();
+    writeSaved(
+      [
+        {
+          id: "a",
+          name: "hexane",
+          formula: "C6H14",
+          savedAt: 1,
+          molecule: DEMOS.hexane!(),
+        },
+      ],
+      storage,
+    );
+    const stored = JSON.parse(storage.getItem("molecule-maker:saved")!);
+    stored.push({
+      id: "b",
+      name: "broken",
+      formula: "X",
+      savedAt: 2,
+      file: "{",
+    });
+    stored.push("nonsense");
+    storage.setItem("molecule-maker:saved", JSON.stringify(stored));
+
+    expect(readSaved(storage).map((entry) => entry.id)).toEqual(["a"]);
+
+    storage.setItem("molecule-maker:saved", "not json");
+    expect(readSaved(storage)).toEqual([]);
+  });
+});
+
+describe("theme preference", () => {
+  it("keeps a valid theme and drops anything else", () => {
+    const storage = memoryStorage();
+    writePrefs({ theme: "dark" }, storage);
+    expect(readPrefs(storage).theme).toBe("dark");
+
+    storage.setItem("molecule-maker:prefs", JSON.stringify({ theme: "blue" }));
+    expect(readPrefs(storage).theme).toBeUndefined();
   });
 });

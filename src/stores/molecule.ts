@@ -64,6 +64,28 @@ export const useMoleculeStore = defineStore("molecule", () => {
     return result.atomIds;
   }
 
+  function replaceAtom(atomId: AtomId, element: ElementSymbol): AtomId[] {
+    const result = edits.replaceAtom(molecule.value, atomId, element);
+    commit(result.molecule);
+    return result.removed;
+  }
+
+  /** Bonds another molecule (ids already past ours) onto `anchorId` */
+  function attach(
+    anchorId: AtomId,
+    incoming: Molecule,
+    targetId: AtomId,
+  ): AtomId[] {
+    const result = edits.attachMolecule(
+      molecule.value,
+      anchorId,
+      incoming,
+      targetId,
+    );
+    commit(result.molecule);
+    return result.removed;
+  }
+
   function planRemoval(atomId: AtomId): edits.RemovalPlan {
     return edits.planRemoval(molecule.value, atomId);
   }
@@ -105,6 +127,8 @@ export const useMoleculeStore = defineStore("molecule", () => {
     clear,
     addAtom,
     addRing,
+    replaceAtom,
+    attach,
     planRemoval,
     removeAtom,
     setBondOrder,

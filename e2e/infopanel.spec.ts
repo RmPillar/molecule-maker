@@ -78,7 +78,7 @@ test("scrolls a long description inside the panel, keeping the name in view", as
   // Scrolled text clips above the panel's bottom padding, not at its edge
   const detailsBox = (await details.boundingBox())!;
   expect(box.y + box.height - (detailsBox.y + detailsBox.height)).toBeCloseTo(
-    16,
+    17, // padding plus the 1px border
     0,
   );
 });

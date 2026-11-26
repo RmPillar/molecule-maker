@@ -1,7 +1,12 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import type { ResolvedTheme } from "../theme";
 
 export type DisplayMode = "simple" | "realistic";
+/** "auto" follows the browser or system setting */
+export type Theme = "light" | "dark" | "auto";
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /** How the molecule is laid out and drawn; not part of undo history */
 export const useDisplayStore = defineStore("display", () => {
@@ -10,6 +15,23 @@ export const useDisplayStore = defineStore("display", () => {
   const status = ref<"ready" | "calculating" | "failed">("ready");
   /** Whether the info panel shows its details, or just name and formula */
   const infoOpen = ref(true);
+  const theme = ref<Theme>("auto");
+  const systemDark = ref(false);
+  /** The theme actually shown, with "auto" settled */
+  const resolvedTheme = computed<ResolvedTheme>(() =>
+    theme.value === "auto"
+      ? systemDark.value
+        ? "dark"
+        : "light"
+      : theme.value,
+  );
+  if (typeof window !== "undefined" && "matchMedia" in window) {
+    const query = window.matchMedia(DARK_QUERY);
+    systemDark.value = query.matches;
+    query.addEventListener("change", (event) => {
+      systemDark.value = event.matches;
+    });
+  }
   /** Bumped to ask the 3D view to fit the molecule */
   const fitRequests = ref(0);
 
@@ -28,6 +50,10 @@ export const useDisplayStore = defineStore("display", () => {
     infoOpen.value = open;
   }
 
+  function setTheme(next: Theme) {
+    theme.value = next;
+  }
+
   function requestFit() {
     fitRequests.value++;
   }
@@ -36,8 +62,12 @@ export const useDisplayStore = defineStore("display", () => {
     mode,
     status,
     infoOpen,
+    theme,
+    systemDark,
+    resolvedTheme,
     fitRequests,
     setMode,
+    setTheme,
     toggle,
     setInfoOpen,
     requestFit,

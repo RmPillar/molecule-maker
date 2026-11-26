@@ -56,6 +56,12 @@ class Draft {
     return id;
   }
 
+  setElement(id: AtomId, element: ElementSymbol) {
+    this.atoms = this.atoms.map((atom) =>
+      atom.id === id ? { ...atom, element } : atom,
+    );
+  }
+
   removeAtoms(ids: ReadonlySet<AtomId>) {
     this.atoms = this.atoms.filter((atom) => !ids.has(atom.id));
     this.bonds = this.bonds.filter(
@@ -179,6 +185,118 @@ export function removeAtom(
 
   const draft = new Draft(molecule);
   draft.removeAtoms(new Set(removed));
+
+  return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Replacing an atom
+
+/** Slots an atom's bonds take up, not counting bonds to hydrogens */
+function heavySlots(molecule: Molecule, atomId: AtomId) {
+  const hydrogens = new Set(attachedHydrogens(molecule, atomId));
+  return molecule.bonds
+    .filter((bond) => bond.a === atomId || bond.b === atomId)
+    .filter((bond) => !hydrogens.has(otherAtom(bond, atomId)))
+    .reduce((sum, bond) => sum + bond.order, 0);
+}
+
+/**
+ * An atom can become another element if the new one has room for its bonds
+ * to other heavy atoms. Hydrogens that no longer fit are removed.
+ */
+export function checkReplaceAtom(
+  molecule: Molecule,
+  atomId: AtomId,
+  element: ElementSymbol,
+): Availability {
+  const current = getAtom(molecule, atomId).element;
+  const { name, valence } = ELEMENTS[element];
+  if (current === element) {
+    return { ok: false, reason: `This is already ${name.toLowerCase()}` };
+  }
+  const needed = heavySlots(molecule, atomId);
+  if (needed > valence) {
+    const plural = valence === 1 ? "bond" : "bonds";
+    return {
+      ok: false,
+      reason: `${name} can only form ${valence} ${plural}; this atom needs ${needed}`,
+    };
+  }
+  return OK;
+}
+
+export function replaceAtom(
+  molecule: Molecule,
+  atomId: AtomId,
+  element: ElementSymbol,
+): { molecule: Molecule; removed: AtomId[] } {
+  assertAvailable(checkReplaceAtom(molecule, atomId, element));
+
+  const room = ELEMENTS[element].valence - heavySlots(molecule, atomId);
+  const removed = attachedHydrogens(molecule, atomId)
+    .sort((a, b) => b - a) // newest first
+    .slice(room);
+
+  const draft = new Draft(molecule);
+  draft.setElement(atomId, element);
+  draft.removeAtoms(new Set(removed));
+
+  return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Attaching another molecule
+
+/**
+ * Whether an atom can take a bond to another molecule: it needs a free slot,
+ * or a hydrogen to give up (like swapping an H for a new piece on a kit).
+ */
+export function checkAttach(molecule: Molecule, atomId: AtomId): Availability {
+  return freeSlots(molecule, atomId) >= 1 ||
+    attachedHydrogens(molecule, atomId).length > 0
+    ? OK
+    : {
+        ok: false,
+        reason: `${elementName(molecule, atomId)} has no free slots or hydrogens to swap`,
+      };
+}
+
+/** The newest hydrogen to remove from `atomId`, if it has no free slot */
+function hydrogenToSwap(molecule: Molecule, atomId: AtomId): AtomId[] {
+  if (freeSlots(molecule, atomId) >= 1) {
+    return [];
+  }
+  const newest = Math.max(...attachedHydrogens(molecule, atomId));
+  return [newest];
+}
+
+/**
+ * Adds `incoming` (whose ids must all be past `molecule`'s) and bonds its
+ * `targetId` to `anchorId` with a single bond.
+ */
+export function attachMolecule(
+  molecule: Molecule,
+  anchorId: AtomId,
+  incoming: Molecule,
+  targetId: AtomId,
+): { molecule: Molecule; removed: AtomId[] } {
+  assertAvailable(checkAttach(molecule, anchorId));
+  assertAvailable(checkAttach(incoming, targetId));
+  if (incoming.atoms.some((atom) => atom.id < molecule.nextId)) {
+    throw new EditError("The molecule being attached reuses existing ids");
+  }
+
+  const removed = [
+    ...hydrogenToSwap(molecule, anchorId),
+    ...hydrogenToSwap(incoming, targetId),
+  ];
+  const draft = new Draft(molecule);
+  draft.atoms.push(...incoming.atoms);
+  draft.bonds.push(...incoming.bonds);
+  draft.nextId = Math.max(molecule.nextId, incoming.nextId);
+  draft.removeAtoms(new Set(removed));
+  draft.addBond(anchorId, targetId, 1);
 
   return { molecule: draft.finish(), removed };
 }

@@ -1,24 +1,40 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { atomMenu } from "../core/menus";
-import { useInteractionStore } from "../stores/interaction";
+import { useInteractionStore, type AtomPanel } from "../stores/interaction";
+import { useLibraryStore } from "../stores/library";
 import { useMoleculeStore } from "../stores/molecule";
-import { cssColor, textOn } from "./colors";
+import { useElementColor } from "./useElementColor";
 import ElementGrid from "./ElementGrid.vue";
 import RingIcon from "./RingIcon.vue";
 
-const props = defineProps<{ atomId: number; panel: "actions" | "add" }>();
+const props = defineProps<{ atomId: number; panel: AtomPanel }>();
 
 const interaction = useInteractionStore();
 const molecule = useMoleculeStore();
+const library = useLibraryStore();
+const swatch = useElementColor();
 const menu = computed(() => atomMenu(molecule.molecule, props.atomId));
+const title = computed(() => {
+  switch (props.panel) {
+    case "add":
+      return `Add to ${menu.value.name}`;
+    case "replace":
+      return `Replace ${menu.value.name}`;
+    default:
+      return menu.value.name;
+  }
+});
+const replacingRemovesHydrogens = computed(() =>
+  menu.value.replacements.some((option) => option.removesHydrogens > 0),
+);
 </script>
 
 <template>
   <div data-testid="atom-menu">
     <header class="mb-3 flex items-center gap-2.5">
       <button
-        v-if="panel === 'add'"
+        v-if="panel !== 'actions'"
         type="button"
         class="-ml-1 rounded-md p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
         aria-label="Back"
@@ -37,13 +53,13 @@ const menu = computed(() => atomMenu(molecule.molecule, props.atomId));
       </button>
       <span
         class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-white/15"
-        :style="{ background: cssColor(menu.color), color: textOn(menu.color) }"
+        :style="swatch(menu.element)"
       >
         {{ menu.element }}
       </span>
       <div class="leading-tight">
         <div class="font-medium">
-          {{ panel === "add" ? `Add to ${menu.name}` : menu.name }}
+          {{ title }}
         </div>
         <div class="text-xs text-zinc-400" data-testid="slots">
           {{ menu.usedSlots }} of {{ menu.valence }} bonds used
@@ -75,6 +91,49 @@ const menu = computed(() => atomMenu(molecule.molecule, props.atomId));
       </p>
       <button
         type="button"
+        class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/10"
+        @click="interaction.showReplacePanel()"
+      >
+        <!-- Two arrows swapping -->
+        <svg
+          viewBox="0 0 20 20"
+          class="h-4 w-4 text-zinc-400"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 7h11m0 0-3-3m3 3-3 3M16 13H5m0 0 3-3m-3 3 3 3" />
+        </svg>
+        <span>Replace atom</span>
+      </button>
+      <button
+        type="button"
+        class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left transition enabled:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+        :disabled="!menu.attach.ok"
+        :title="menu.attach.ok ? undefined : menu.attach.reason"
+        @click="library.openForAttach(atomId)"
+      >
+        <!-- Two linked atoms -->
+        <svg
+          viewBox="0 0 20 20"
+          class="h-4 w-4 text-zinc-400"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="5.5" cy="14.5" r="3" />
+          <circle cx="14.5" cy="5.5" r="3" />
+          <path d="m7.7 12.3 4.6-4.6" />
+        </svg>
+        <span>Attach a molecule…</span>
+      </button>
+      <button
+        type="button"
         class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-red-300 transition hover:bg-red-500/15"
         @click="interaction.removeAtom()"
       >
@@ -91,6 +150,16 @@ const menu = computed(() => atomMenu(molecule.molecule, props.atomId));
         <span>Remove atom</span>
         <kbd class="ml-auto text-xs text-zinc-500">Del</kbd>
       </button>
+    </div>
+
+    <div v-else-if="panel === 'replace'" class="flex flex-col gap-2">
+      <ElementGrid
+        :options="menu.replacements"
+        @pick="interaction.replaceAtom"
+      />
+      <p v-if="replacingRemovesHydrogens" class="px-1 text-xs text-zinc-500">
+        Hydrogens that no longer fit are removed.
+      </p>
     </div>
 
     <div v-else class="flex flex-col gap-3">

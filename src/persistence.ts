@@ -1,6 +1,6 @@
 import type { Molecule } from "./core/molecule";
 import { parseMoleculeFile, serialise } from "./core/serialise";
-import type { DisplayMode } from "./stores/display";
+import type { DisplayMode, Theme } from "./stores/display";
 import { safeLocalStorage } from "./storage";
 
 // The current molecule and display preferences survive a page refresh.
@@ -8,10 +8,12 @@ import { safeLocalStorage } from "./storage";
 
 const AUTOSAVE_KEY = "molecule-maker:autosave";
 const PREFS_KEY = "molecule-maker:prefs";
+const SAVED_KEY = "molecule-maker:saved";
 
 export interface Prefs {
   displayMode?: DisplayMode;
   infoOpen?: boolean;
+  theme?: Theme;
 }
 
 export function readAutosave(storage = safeLocalStorage()): Molecule | null {
@@ -52,6 +54,13 @@ export function readPrefs(storage = safeLocalStorage()): Prefs {
     if (typeof stored.infoOpen === "boolean") {
       prefs.infoOpen = stored.infoOpen;
     }
+    if (
+      stored.theme === "light" ||
+      stored.theme === "dark" ||
+      stored.theme === "auto"
+    ) {
+      prefs.theme = stored.theme;
+    }
     return prefs;
   } catch {
     return {};
@@ -63,5 +72,84 @@ export function writePrefs(prefs: Prefs, storage = safeLocalStorage()) {
     storage?.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {
     // Best-effort
+  }
+}
+
+/** A molecule in the user's "My molecules" list */
+export interface SavedMolecule {
+  readonly id: string;
+  /** IUPAC name, or the formula when there isn't one */
+  readonly name: string;
+  readonly formula: string;
+  /** Milliseconds since the epoch */
+  readonly savedAt: number;
+  readonly molecule: Molecule;
+}
+
+interface StoredMolecule {
+  id: string;
+  name: string;
+  formula: string;
+  savedAt: number;
+  /** In the same format as a saved file, so it's validated the same way */
+  file: string;
+}
+
+export function readSaved(storage = safeLocalStorage()): SavedMolecule[] {
+  try {
+    const stored: unknown = JSON.parse(storage?.getItem(SAVED_KEY) ?? "[]");
+    if (!Array.isArray(stored)) {
+      return [];
+    }
+    return stored.flatMap((entry: Partial<StoredMolecule>) => {
+      if (
+        typeof entry?.id !== "string" ||
+        typeof entry.name !== "string" ||
+        typeof entry.formula !== "string" ||
+        typeof entry.savedAt !== "number" ||
+        typeof entry.file !== "string"
+      ) {
+        return [];
+      }
+      const parsed = parseMoleculeFile(entry.file);
+      return parsed.ok
+        ? [
+            {
+              id: entry.id,
+              name: entry.name,
+              formula: entry.formula,
+              savedAt: entry.savedAt,
+              molecule: parsed.molecule,
+            },
+          ]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Returns false if the list couldn't be stored (e.g. storage is full) */
+export function writeSaved(
+  saved: readonly SavedMolecule[],
+  storage = safeLocalStorage(),
+): boolean {
+  try {
+    if (!storage) {
+      return false;
+    }
+    const stored: StoredMolecule[] = saved.map(
+      ({ id, name, formula, savedAt, molecule }) => ({
+        id,
+        name,
+        formula,
+        savedAt,
+        file: serialise(molecule, { name, now: new Date(savedAt) }),
+      }),
+    );
+    storage.setItem(SAVED_KEY, JSON.stringify(stored));
+    return true;
+  } catch {
+    return false;
   }
 }

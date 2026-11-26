@@ -56,7 +56,7 @@ function placeTooltip() {
       v-if="!quiet"
       ref="tooltip"
       :style="{ marginLeft: `${nudge}px` }"
-      class="tooltip pointer-events-none invisible absolute left-1/2 -translate-x-1/2 -translate-y-1 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-sm whitespace-nowrap text-zinc-100 opacity-0 transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-has-focus-visible:visible group-has-focus-visible:translate-y-0 group-has-focus-visible:opacity-100"
+      class="tooltip pointer-events-none invisible absolute left-1/2 -translate-x-1/2 -translate-y-1 panel-border rounded-lg bg-zinc-900 px-2.5 py-1.5 text-sm whitespace-nowrap text-zinc-100 opacity-0 transition duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-has-focus-visible:visible group-has-focus-visible:translate-y-0 group-has-focus-visible:opacity-100"
       aria-hidden="true"
       data-testid="tooltip"
     >
@@ -70,8 +70,8 @@ function placeTooltip() {
 </template>
 
 <style scoped>
-/* Clear of the toolbar's padding plus a small gap */
+/* Clear of the toolbar's padding and border, plus a small gap */
 .tooltip {
-  top: calc(100% + var(--menu-padding) + 0.5rem);
+  top: calc(100% + var(--menu-padding) + var(--panel-border-width) + 0.5rem);
 }
 </style>

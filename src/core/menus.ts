@@ -1,7 +1,10 @@
 import {
   checkAddAtom,
   checkAddRing,
+  checkAttach,
   checkBondOrder,
+  checkReplaceAtom,
+  replaceAtom,
   setBondOrder,
   type Availability,
 } from "./edits";
@@ -44,8 +47,17 @@ export interface AtomMenuModel {
   readonly valence: number;
   /** Whether anything at all can be added */
   readonly add: Availability;
+  /** Whether another molecule can be bonded on here */
+  readonly attach: Availability;
   readonly elements: readonly ElementOption[];
   readonly rings: readonly RingOption[];
+  /** Elements this atom could become */
+  readonly replacements: readonly ReplacementOption[];
+}
+
+export interface ReplacementOption extends ElementOption {
+  /** Hydrogens that would be removed because they no longer fit */
+  readonly removesHydrogens: number;
 }
 
 export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
@@ -61,6 +73,7 @@ export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
     usedSlots: usedSlots(molecule, atomId),
     valence: info.valence,
     add,
+    attach: checkAttach(molecule, atomId),
     elements: elementOptions(() => add),
     rings: RING_ORDER.map((kind) => ({
       kind,
@@ -68,6 +81,14 @@ export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
       size: RING_TEMPLATES[kind].bondOrders.length,
       aromatic: kind === "benzene",
       availability: checkAddRing(molecule, atomId),
+    })),
+    replacements: elementOptions((symbol) =>
+      checkReplaceAtom(molecule, atomId, symbol),
+    ).map((option) => ({
+      ...option,
+      removesHydrogens: option.availability.ok
+        ? replaceAtom(molecule, atomId, option.symbol).removed.length
+        : 0,
     })),
   };
 }

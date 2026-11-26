@@ -17,8 +17,8 @@ export default class Renderer {
     debug.setRenderer(this.instance);
   }
 
-  setBackground(hex: number) {
-    this.instance.setClearColor(hex);
+  setBackground(color: THREE.Color) {
+    this.instance.setClearColor(color);
   }
 
   async init() {

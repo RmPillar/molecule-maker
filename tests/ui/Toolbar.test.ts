@@ -4,9 +4,9 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMolecule } from "../../src/core/molecule";
 import { useMoleculeStore } from "../../src/stores/molecule";
 import { useDisplayStore } from "../../src/stores/display";
-import Toolbar from "../../src/ui/Toolbar.vue";
+import ToolBar from "../../src/ui/ToolBar.vue";
 
-describe("Toolbar", () => {
+describe("ToolBar", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
   });
@@ -19,9 +19,9 @@ describe("Toolbar", () => {
       )!;
 
   it("labels every button and shows its tooltip text", () => {
-    const wrapper = mount(Toolbar);
+    const wrapper = mount(ToolBar);
     const labels = wrapper
-      .findAll("nav > div > button, nav > div > div > button")
+      .findAll("nav button[aria-label]")
       .map((b) => b.attributes("aria-label"));
 
     expect(labels).toEqual([
@@ -31,6 +31,7 @@ describe("Toolbar", () => {
       "Library",
       "Fit to view",
       "Display mode",
+      "Theme",
       "Undo",
       "Redo",
       "Fill hydrogens",
@@ -42,7 +43,7 @@ describe("Toolbar", () => {
 
   it("picks the display mode from a pop-out menu", async () => {
     const display = useDisplayStore();
-    const wrapper = mount(Toolbar, { attachTo: document.body });
+    const wrapper = mount(ToolBar, { attachTo: document.body });
     const toggle = button(wrapper, "Display mode");
 
     expect(toggle.attributes("aria-expanded")).toBe("false");
@@ -64,7 +65,7 @@ describe("Toolbar", () => {
 
   it("enables undo and redo only when there's history", async () => {
     const molecule = useMoleculeStore();
-    const wrapper = mount(Toolbar);
+    const wrapper = mount(ToolBar);
 
     expect(button(wrapper, "Undo").attributes("disabled")).toBeDefined();
     expect(button(wrapper, "Redo").attributes("disabled")).toBeDefined();
@@ -81,7 +82,7 @@ describe("Toolbar", () => {
   it("shows how many slots Fill hydrogens will fill, and fills them", async () => {
     const molecule = useMoleculeStore();
     molecule.reset(createMolecule("C"));
-    const wrapper = mount(Toolbar);
+    const wrapper = mount(ToolBar);
 
     expect(wrapper.get('[data-testid="fillable"]').text()).toBe("4");
 

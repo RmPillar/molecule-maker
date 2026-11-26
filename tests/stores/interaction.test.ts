@@ -183,4 +183,62 @@ describe("interaction store", () => {
 
     expect(molecule.molecule.atoms).toEqual([{ id: 1, element: "N" }]);
   });
+
+  describe("attaching a molecule", () => {
+    /** Methanol's skeleton, C1–O2, with ids that clash with ours */
+    function methanol() {
+      const builder = new Builder("C");
+      builder.add(1, "O");
+      return builder.molecule;
+    }
+
+    it("shows the molecule with fresh ids and waits for a click on it", () => {
+      const { c3 } = propane();
+      const before = molecule.molecule;
+      interaction.startAttach(c3, methanol());
+
+      const state = interaction.state;
+      expect(state.kind).toBe("attach");
+      if (state.kind !== "attach") return;
+      const ids = state.incoming.atoms.map((atom) => atom.id);
+      expect(Math.min(...ids)).toBeGreaterThanOrEqual(before.nextId);
+      expect(state.eligible).toEqual(ids);
+      expect(interaction.selected).toEqual({ kind: "atom", id: c3 });
+      expect(molecule.molecule).toBe(before);
+
+      // Clicks on the existing molecule do nothing
+      interaction.select({ kind: "atom", id: 1 }, 0, 0);
+      expect(interaction.state.kind).toBe("attach");
+
+      const oxygen = state.incoming.atoms.find((a) => a.element === "O")!.id;
+      interaction.select({ kind: "atom", id: oxygen }, 0, 0);
+      expect(interaction.state.kind).toBe("idle");
+      expect(bondBetween(molecule.molecule, c3, oxygen)).toBeDefined();
+      // Propane's end carbon gave up a hydrogen for the new bond
+      expect(elementCounts(molecule.molecule)).toEqual({ C: 4, H: 7, O: 1 });
+
+      molecule.undo();
+      expect(molecule.molecule).toBe(before);
+    });
+
+    it("attaches straight away when only one atom can bond", () => {
+      propane();
+      const water = new Builder("O").fill().molecule;
+      interaction.startAttach(1, water);
+
+      expect(interaction.state.kind).toBe("idle");
+      expect(elementCounts(molecule.molecule)).toEqual({ C: 3, H: 8, O: 1 });
+    });
+
+    it("cancels without changing the molecule", () => {
+      propane();
+      const before = molecule.molecule;
+      interaction.startAttach(1, methanol());
+      interaction.cancel();
+
+      expect(interaction.state.kind).toBe("idle");
+      expect(interaction.incoming).toBeNull();
+      expect(molecule.molecule).toBe(before);
+    });
+  });
 });

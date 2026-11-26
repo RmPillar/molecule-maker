@@ -2,11 +2,14 @@
 import { elementOptions } from "../core/menus";
 import { useInteractionStore } from "../stores/interaction";
 import { useLibraryStore } from "../stores/library";
+import { useSavedStore } from "../stores/saved";
 import ElementGrid from "./ElementGrid.vue";
 import LibraryList from "./LibraryList.vue";
+import SavedList from "./SavedList.vue";
 
 const interaction = useInteractionStore();
 const library = useLibraryStore();
+const saved = useSavedStore();
 const options = elementOptions();
 </script>
 
@@ -17,7 +20,7 @@ const options = elementOptions();
     class="fixed inset-x-0 top-20 bottom-0 z-10 flex overflow-y-auto p-4 pt-0"
   >
     <div
-      class="m-auto w-full max-w-3xl rounded-2xl bg-zinc-900 p-6 text-zinc-100"
+      class="m-auto w-full panel-border max-w-3xl rounded-2xl bg-zinc-900 p-6 text-zinc-100"
       data-testid="start-screen"
     >
       <h2 class="text-xl font-semibold">Build a molecule</h2>
@@ -32,8 +35,15 @@ const options = elementOptions();
         <ElementGrid :options="options" @pick="interaction.start" />
       </div>
 
+      <template v-if="saved.molecules.length > 0">
+        <h3 class="mt-6 mb-2 text-sm font-medium text-zinc-300">
+          Or open one of my molecules
+        </h3>
+        <SavedList @pick="library.pickSaved" />
+      </template>
+
       <h3 class="mt-6 mb-2 text-sm font-medium text-zinc-300">
-        Or start from a molecule
+        Or start from a common molecule
       </h3>
       <LibraryList :loading-id="library.loadingId" @pick="library.pick" />
     </div>

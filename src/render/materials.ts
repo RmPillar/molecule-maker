@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import gsap from "gsap";
 import {
   cameraFar,
   cameraNear,
@@ -27,17 +28,62 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import { ELEMENTS, type ElementSymbol } from "../core/elements";
+import { ELEMENT_ORDER, ELEMENTS, type ElementSymbol } from "../core/elements";
+import { elementColor, SCENE_COLORS, type ResolvedTheme } from "../theme";
 
 /** Ball radius for an element: hydrogen clearly small, halogens clearly large */
 export function displayRadius(element: ElementSymbol): number {
   return 0.12 + 0.35 * ELEMENTS[element].covalentRadius;
 }
 
-/** Canvas background: light, so the dark outlines stand out */
-export const BACKGROUND = 0xe7e5e4;
+const colorUniform = (hex: number) => uniform(new THREE.Color(hex));
+type ColorUniform = ReturnType<typeof colorUniform>;
 
-const BOND_COLOR = 0x9ca3af;
+// Theme colours live in uniforms shared by every material, so a theme change
+// can tween them without recompiling anything
+const palette = {
+  background: colorUniform(SCENE_COLORS.light.background),
+  bond: colorUniform(SCENE_COLORS.light.bond),
+  elements: Object.fromEntries(
+    ELEMENT_ORDER.map((symbol) => [
+      symbol,
+      colorUniform(elementColor(symbol, "light")),
+    ]),
+  ) as Record<ElementSymbol, ColorUniform>,
+};
+
+/** The canvas background as it currently is (mid-fade during a change) */
+export const sceneBackground = (): THREE.Color => palette.background.value;
+
+/** Moves the scene's colours to a theme's, over `duration` seconds */
+export function applyTheme(theme: ResolvedTheme, duration: number) {
+  const targets: [THREE.Color, number][] = [
+    [palette.background.value, SCENE_COLORS[theme].background],
+    [palette.bond.value, SCENE_COLORS[theme].bond],
+    ...ELEMENT_ORDER.map(
+      (symbol) =>
+        [palette.elements[symbol].value, elementColor(symbol, theme)] as [
+          THREE.Color,
+          number,
+        ],
+    ),
+  ];
+  for (const [current, hex] of targets) {
+    const target = new THREE.Color(hex);
+    gsap.killTweensOf(current);
+    if (duration === 0) {
+      current.copy(target);
+    } else {
+      gsap.to(current, {
+        r: target.r,
+        g: target.g,
+        b: target.b,
+        duration,
+        ease: "power2.inOut",
+      });
+    }
+  }
+}
 const HIGHLIGHT_COLOR = 0x60a5fa;
 const REMOVAL_COLOR = 0xef4444;
 const OUTLINE_COLOR = 0x18181b;
@@ -96,12 +142,12 @@ const BLACK = 0x000000;
 
 /** Base colour and glow for a surface in a given state */
 function shading(
-  hex: number,
+  baseColor: ColorUniform,
   { tint, state = "normal", highlightable = false }: SurfaceOptions,
 ) {
   const washed = mix(
-    color(hex),
-    color(tint ?? hex),
+    baseColor,
+    color(tint ?? BLACK),
     tint === undefined ? 0 : 0.55,
   );
   // Built the same way in every state (scaled by 0 or 1) so the node graph
@@ -114,7 +160,7 @@ function shading(
     .mul(highlightAmount.mul(float(highlightable ? 1 : 0)));
   return {
     // Unchosen pieces fade towards the background
-    base: state === "dimmed" ? mix(washed, color(BACKGROUND), 0.65) : washed,
+    base: state === "dimmed" ? mix(washed, palette.background, 0.65) : washed,
     glow: activeGlow.add(hoverGlow),
   };
 }
@@ -131,8 +177,8 @@ const toonMaterial = () =>
   new THREE.MeshToonNodeMaterial({ gradientMap: toonGradient });
 
 /** Cel-shaded surface in an element's colour, optionally tinted or lit */
-function surface(hex: number, options: SurfaceOptions = {}) {
-  const { base, glow } = shading(hex, options);
+function surface(baseColor: ColorUniform, options: SurfaceOptions = {}) {
+  const { base, glow } = shading(baseColor, options);
   const material = toonMaterial();
   material.colorNode = base;
   material.emissiveNode = glow;
@@ -151,7 +197,7 @@ function surface(hex: number, options: SurfaceOptions = {}) {
  * tuck cleanly under the atom unless they point well towards the viewer.
  */
 function atomSurface(
-  hex: number,
+  baseColor: ColorUniform,
   {
     tint,
     state = "normal",
@@ -159,7 +205,7 @@ function atomSurface(
     outline = OUTLINE_COLOR,
   }: SurfaceOptions & { outline?: number },
 ) {
-  const { base, glow } = shading(hex, { tint, state, highlightable });
+  const { base, glow } = shading(baseColor, { tint, state, highlightable });
   const material = toonMaterial();
 
   // Vertex: push outwards in screen space, and recover the pushed point's
@@ -244,23 +290,25 @@ export class Materials {
 
   atom(element: ElementSymbol) {
     return this.get(`atom:${element}`, () =>
-      atomSurface(ELEMENTS[element].color, { highlightable: true }),
+      atomSurface(palette.elements[element], { highlightable: true }),
     );
   }
 
   get bond() {
-    return this.get("bond", () => surface(BOND_COLOR, { highlightable: true }));
+    return this.get("bond", () =>
+      surface(palette.bond, { highlightable: true }),
+    );
   }
 
   get removalBond() {
     return this.get("removal-bond", () =>
-      surface(BOND_COLOR, { tint: REMOVAL_COLOR }),
+      surface(palette.bond, { tint: REMOVAL_COLOR }),
     );
   }
 
   fragmentAtom(element: ElementSymbol, fragment: number, state: FragmentState) {
     return this.get(`atom:${element}:${fragment}:${state}`, () =>
-      atomSurface(ELEMENTS[element].color, {
+      atomSurface(palette.elements[element], {
         tint: fragmentColor(fragment),
         state,
         outline: state === "active" ? fragmentColor(fragment) : OUTLINE_COLOR,
@@ -270,13 +318,13 @@ export class Materials {
 
   fragmentBond(fragment: number, state: FragmentState) {
     return this.get(`bond:${fragment}:${state}`, () =>
-      surface(BOND_COLOR, { tint: fragmentColor(fragment), state }),
+      surface(palette.bond, { tint: fragmentColor(fragment), state }),
     );
   }
 
   removalAtom(element: ElementSymbol) {
     return this.get(`removal:${element}`, () =>
-      atomSurface(ELEMENTS[element].color, { tint: REMOVAL_COLOR }),
+      atomSurface(palette.elements[element], { tint: REMOVAL_COLOR }),
     );
   }
 

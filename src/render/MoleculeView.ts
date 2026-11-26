@@ -12,6 +12,7 @@ import {
 } from "../core/molecule";
 import {
   sameTarget,
+  type AttachPreview,
   type FragmentPreview,
   type PickTarget,
 } from "../core/selection";
@@ -66,6 +67,7 @@ export default class MoleculeView {
   private hovered: PickTarget | null = null;
   private selected: PickTarget | null = null;
   private preview: FragmentPreview | null = null;
+  private attach: AttachPreview | null = null;
 
   // Scratch objects reused every frame
   private start = new THREE.Vector3();
@@ -109,6 +111,8 @@ export default class MoleculeView {
         });
         continue;
       }
+      // A replaced atom pops in where the old one was
+      const replacedAt = existing ? { ...existing.position } : undefined;
       if (existing) {
         this.retire(existing, false);
       }
@@ -116,7 +120,7 @@ export default class MoleculeView {
       // New atoms grow out of an atom they're bonded to, so they appear to
       // "click on" like a Molymod piece
       const origin = animate
-        ? this.spawnPoint(molecule, atom.id, onScreen)
+        ? (replacedAt ?? this.spawnPoint(molecule, atom.id, onScreen))
         : undefined;
       const visual = this.createAtom(atom.id, atom.element, origin ?? target);
       this.atoms.set(atom.id, visual);
@@ -215,6 +219,12 @@ export default class MoleculeView {
   /** Tints each remaining piece while the user chooses one to keep */
   setFragmentPreview(preview: FragmentPreview | null) {
     this.preview = preview;
+    this.refreshHighlight();
+  }
+
+  /** Tints a molecule being attached; only atoms that can bond light up */
+  setAttachPreview(preview: AttachPreview | null) {
+    this.attach = preview;
     this.refreshHighlight();
   }
 
@@ -394,14 +404,31 @@ export default class MoleculeView {
     const lit = (target: PickTarget) =>
       sameTarget(target, this.hovered) || sameTarget(target, this.selected);
 
+    // While attaching: the incoming piece is tinted, atoms on it that can't
+    // bond are dimmed, and only the anchor and bondable atoms light up
+    const attach = this.attach;
+    const incoming = new Set(attach?.incoming);
+    const eligible = new Set(attach?.eligible);
+    const canLight = (id: AtomId) =>
+      !attach || id === attach.anchor || eligible.has(id);
+
     for (const [id, visual] of this.atoms) {
       const { element } = visual;
       const fragment = fragmentOf.get(id);
 
       // Hover and selection fade in; choosing a side swaps materials
-      fadeHighlight(visual.highlight, !preview && lit({ kind: "atom", id }));
+      fadeHighlight(
+        visual.highlight,
+        !preview && canLight(id) && lit({ kind: "atom", id }),
+      );
 
-      if (!preview) {
+      if (attach && incoming.has(id)) {
+        visual.mesh.material = materials.fragmentAtom(
+          element,
+          0,
+          eligible.has(id) ? "normal" : "dimmed",
+        );
+      } else if (!preview) {
         visual.mesh.material = materials.atom(element);
       } else if (fragment !== undefined) {
         visual.mesh.material = materials.fragmentAtom(
@@ -422,9 +449,14 @@ export default class MoleculeView {
       let material: THREE.Material;
       let outline: OutlineState = "normal";
 
-      fadeHighlight(visual.highlight, !preview && lit({ kind: "bond", id }));
+      fadeHighlight(
+        visual.highlight,
+        !preview && !attach && lit({ kind: "bond", id }),
+      );
 
-      if (!preview) {
+      if (attach && incoming.has(a)) {
+        material = materials.fragmentBond(0, "normal");
+      } else if (!preview) {
         material = materials.bond;
       } else if (fragment !== undefined && fragment === fragmentOf.get(b)) {
         material = materials.fragmentBond(fragment, fragmentState(fragment));

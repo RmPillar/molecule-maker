@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { ElementSymbol } from "../core/elements";
 import type { ElementOption } from "../core/menus";
-import { cssColor, textOn } from "./colors";
+import { useElementColor } from "./useElementColor";
 
 defineProps<{ options: readonly ElementOption[] }>();
 const emit = defineEmits<{ pick: [symbol: ElementSymbol] }>();
+const swatch = useElementColor();
 </script>
 
 <template>
@@ -22,10 +23,7 @@ const emit = defineEmits<{ pick: [symbol: ElementSymbol] }>();
     >
       <span
         class="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-white/15 transition group-enabled:group-hover:scale-110"
-        :style="{
-          background: cssColor(option.color),
-          color: textOn(option.color),
-        }"
+        :style="swatch(option.symbol)"
       >
         {{ option.symbol }}
       </span>

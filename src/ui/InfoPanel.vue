@@ -62,7 +62,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section
-    class="flex max-h-[min(400px,calc(100vh-6rem))] flex-col rounded-xl pb-4 bg-zinc-900 text-zinc-100"
+    class="flex max-h-[min(400px,calc(100vh-6rem))] panel-border flex-col rounded-xl pb-4 bg-zinc-900 text-zinc-100"
     aria-label="Molecule information"
     data-testid="info-panel"
   >

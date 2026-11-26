@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   addAtom,
   addRing,
+  attachMolecule,
+  checkAttach,
   checkAddAtom,
   checkAddRing,
   checkBondOrder,
+  checkReplaceAtom,
   EditError,
   fillHydrogens,
   planRemoval,
   removeAtom,
+  replaceAtom,
   setBondOrder,
 } from "../../src/core/edits";
 import {
@@ -18,6 +22,7 @@ import {
   freeSlots,
   totalFreeSlots,
 } from "../../src/core/molecule";
+import { renumber } from "../../src/core/serialise";
 import { bond, Builder, chain, elementCounts } from "./helpers";
 
 describe("addAtom", () => {
@@ -333,5 +338,110 @@ describe("fillHydrogens", () => {
     const filled = fillHydrogens(createMolecule("C")).molecule;
 
     expect(fillHydrogens(filled).molecule).toBe(filled);
+  });
+});
+
+describe("replaceAtom", () => {
+  it("changes the element and keeps the atom's id and bonds", () => {
+    const { builder, ids } = chain(3);
+    const middle = ids[1]!;
+    const { molecule, removed } = replaceAtom(builder.molecule, middle, "N");
+
+    expect(molecule.atoms.find((a) => a.id === middle)?.element).toBe("N");
+    expect(molecule.bonds).toEqual(builder.molecule.bonds);
+    expect(removed).toEqual([]);
+  });
+
+  it("removes hydrogens that no longer fit", () => {
+    // Methane → oxygen keeps two of the four hydrogens (water)
+    const methane = new Builder("C").fill().molecule;
+    const { molecule, removed } = replaceAtom(methane, 1, "O");
+
+    expect(removed).toHaveLength(2);
+    expect(elementCounts(molecule)).toEqual({ O: 1, H: 2 });
+  });
+
+  it("refuses an element without room for the heavy-atom bonds", () => {
+    const { builder, ids } = chain(3);
+    const middle = ids[1]!;
+
+    expect(checkReplaceAtom(builder.molecule, middle, "Cl")).toEqual({
+      ok: false,
+      reason: "Chlorine can only form 1 bond; this atom needs 2",
+    });
+    expect(checkReplaceAtom(builder.molecule, middle, "O").ok).toBe(true);
+    expect(() => replaceAtom(builder.molecule, middle, "F")).toThrow(EditError);
+  });
+
+  it("counts double bonds towards the room needed", () => {
+    const builder = new Builder("C");
+    const oxygen = builder.add(1, "O");
+    builder.order(1, oxygen, 2);
+
+    expect(checkReplaceAtom(builder.molecule, oxygen, "S").ok).toBe(true);
+    expect(checkReplaceAtom(builder.molecule, oxygen, "F").ok).toBe(false);
+  });
+
+  it("isn't offered for the same element", () => {
+    expect(checkReplaceAtom(createMolecule("C"), 1, "C")).toEqual({
+      ok: false,
+      reason: "This is already carbon",
+    });
+  });
+
+  it("can turn a hydrogen into a heavier atom", () => {
+    const methane = new Builder("C").fill().molecule;
+    const hydrogen = attachedHydrogens(methane, 1)[0]!;
+    const { molecule } = replaceAtom(methane, hydrogen, "Cl");
+
+    expect(elementCounts(molecule)).toEqual({ C: 1, H: 3, Cl: 1 });
+  });
+});
+
+describe("attachMolecule", () => {
+  it("bonds a free slot on each side with a single bond", () => {
+    const ethane = chain(2).builder.molecule;
+    const water = renumber(createMolecule("O"), ethane.nextId);
+    const oxygen = water.atoms[0]!.id;
+    const { molecule, removed } = attachMolecule(ethane, 2, water, oxygen);
+
+    expect(removed).toEqual([]);
+    expect(bondBetween(molecule, 2, oxygen)?.order).toBe(1);
+    expect(elementCounts(molecule)).toEqual({ C: 2, O: 1 });
+    expect(molecule.nextId).toBeGreaterThan(
+      Math.max(...molecule.bonds.map((b) => b.id)),
+    );
+  });
+
+  it("swaps out a hydrogen on a full atom at either end", () => {
+    const methane = new Builder("C").fill().molecule;
+    const methanol = new Builder("C");
+    methanol.add(1, "O");
+    const incoming = renumber(methanol.fill().molecule, methane.nextId);
+    const carbon = incoming.atoms.find((a) => a.element === "C")!.id;
+    const { molecule, removed } = attachMolecule(methane, 1, incoming, carbon);
+
+    expect(removed).toHaveLength(2);
+    // Ethanol: C2H6O
+    expect(elementCounts(molecule)).toEqual({ C: 2, H: 6, O: 1 });
+    expect(freeSlots(molecule, 1)).toBe(0);
+  });
+
+  it("refuses atoms with nothing to give", () => {
+    const methane = new Builder("C").fill().molecule;
+    const hydrogen = attachedHydrogens(methane, 1)[0]!;
+
+    expect(checkAttach(methane, hydrogen)).toEqual({
+      ok: false,
+      reason: "Hydrogen has no free slots or hydrogens to swap",
+    });
+    expect(checkAttach(methane, 1).ok).toBe(true);
+  });
+
+  it("rejects an incoming molecule that reuses ids", () => {
+    const ethane = chain(2).builder.molecule;
+    expect(() => attachMolecule(ethane, 1, createMolecule("O"), 1)).toThrow(
+      EditError,
+    );
   });
 });

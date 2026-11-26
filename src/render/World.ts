@@ -2,7 +2,9 @@ import type { Layout } from "../core/layout/layout";
 import type { AtomId, Molecule } from "../core/molecule";
 import Experience from "./Experience";
 import type { Insets } from "./framing";
-import { BACKGROUND } from "./materials";
+import type { ResolvedTheme } from "../theme";
+import { THEME_FADE_SECONDS } from "../theme";
+import { applyTheme, sceneBackground } from "./materials";
 import MoleculeView from "./MoleculeView";
 import Picking from "./Picking";
 
@@ -24,7 +26,7 @@ export default class World {
 
   constructor() {
     this.experience.scene.add(this.view.group);
-    this.experience.renderer.setBackground(BACKGROUND);
+    this.setTheme("light", { animate: false });
 
     this.picking = new Picking(this.view);
     this.picking.on("hover", (target) => this.view.setHovered(target));
@@ -62,6 +64,12 @@ export default class World {
     camera.fit(this.view.boundingRadius(this.layout), { animate });
   }
 
+  /** Fades the background, atom and bond colours to a theme's */
+  setTheme(theme: ResolvedTheme, { animate = true } = {}) {
+    applyTheme(theme, animate ? THEME_FADE_SECONDS : 0);
+    this.experience.renderer.setBackground(sceneBackground());
+  }
+
   /** Fits the camera to the whole molecule and undoes panning */
   fitView() {
     this.experience.camera.fit(this.view.boundingRadius(this.layout), {
@@ -85,6 +93,8 @@ export default class World {
   }
 
   update() {
+    // Follows the background while a theme change fades it
+    this.experience.renderer.setBackground(sceneBackground());
     this.view.update();
   }
 

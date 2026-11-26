@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { computed } from "vue";
 import { fillableSlots } from "../core/menus";
-import { useDisplayStore, type DisplayMode } from "../stores/display";
+import {
+  useDisplayStore,
+  type DisplayMode,
+  type Theme,
+} from "../stores/display";
 import { useInteractionStore } from "../stores/interaction";
 import { useLibraryStore } from "../stores/library";
 import { useMoleculeStore } from "../stores/molecule";
-import PopTransition from "./PopTransition.vue";
 import ToolButton from "./ToolButton.vue";
+import type { Choice } from "./choice";
+import ToolChoice from "./ToolChoice.vue";
+import { useElementColor } from "./useElementColor";
 import { useFileActions } from "./useFileActions";
 
 const interaction = useInteractionStore();
@@ -15,54 +21,38 @@ const molecule = useMoleculeStore();
 const library = useLibraryStore();
 const files = useFileActions();
 const fillable = computed(() => fillableSlots(molecule.molecule));
+const swatch = useElementColor();
 
-const modes = [
+const modes: Choice<DisplayMode>[] = [
   {
-    mode: "simple",
+    value: "simple",
     label: "Simple",
     hint: "Straight chains and right angles, like a textbook drawing",
   },
   {
-    mode: "realistic",
+    value: "realistic",
     label: "Realistic",
     hint: "Real bond angles and lengths, from the MMFF94 force field",
   },
-] as const;
+];
+
+const themes: Choice<Theme>[] = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  {
+    value: "auto",
+    label: "Auto",
+    hint: "Follow your browser or system setting",
+  },
+];
+const themeLabel = computed(
+  () => themes.find((option) => option.value === display.theme)!.label,
+);
 
 const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = isMac ? "⌘" : "Ctrl+";
-
-// The display mode menu drops down below its button
-const modeMenuOpen = ref(false);
-const modeItem = useTemplateRef<HTMLElement>("modeItem");
-
-function pickMode(mode: DisplayMode) {
-  display.setMode(mode);
-  modeMenuOpen.value = false;
-}
-
-function onPointerDown(event: PointerEvent) {
-  if (!modeItem.value?.contains(event.target as Node)) {
-    modeMenuOpen.value = false;
-  }
-}
-function onKeyDown(event: KeyboardEvent) {
-  if (event.key === "Escape") {
-    modeMenuOpen.value = false;
-  }
-}
-watch(modeMenuOpen, (open) => {
-  if (open) {
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-  } else {
-    document.removeEventListener("pointerdown", onPointerDown, true);
-    document.removeEventListener("keydown", onKeyDown);
-  }
-});
-onBeforeUnmount(() => (modeMenuOpen.value = false));
 
 const shapeBusy = computed(
   () => display.mode === "realistic" && display.status !== "ready",
@@ -71,7 +61,7 @@ const shapeBusy = computed(
 
 <template>
   <nav
-    class="toolbar flex items-stretch gap-0.5 rounded-full sm:gap-1 bg-zinc-900 p-(--menu-padding) text-zinc-100"
+    class="toolbar flex items-stretch gap-0.5 panel-border rounded-full sm:gap-1 bg-zinc-900 p-(--menu-padding) text-zinc-100"
     aria-label="Tools"
   >
     <ToolButton
@@ -186,100 +176,87 @@ const shapeBusy = computed(
         <circle cx="10" cy="10" r="2.5" />
       </svg>
     </ToolButton>
-    <div ref="modeItem">
-      <ToolButton
-        label="Display mode"
-        :hint="`Display mode: ${display.mode === 'simple' ? 'Simple' : 'Realistic'}`"
-        :quiet="modeMenuOpen || shapeBusy"
-        aria-haspopup="menu"
-        :aria-expanded="modeMenuOpen"
-        aria-controls="mode-menu"
-        :class="{ 'bg-white/10 text-zinc-50': modeMenuOpen }"
-        @click="modeMenuOpen = !modeMenuOpen"
+    <ToolChoice
+      label="Display mode"
+      :hint="`Display mode: ${display.mode === 'simple' ? 'Simple' : 'Realistic'}`"
+      :options="modes"
+      :model-value="display.mode"
+      :quiet="shapeBusy"
+      @update:model-value="display.setMode"
+    >
+      <!-- A cube: the molecule's shape -->
+      <svg
+        viewBox="0 0 20 20"
+        class="h-5 w-5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
       >
-        <!-- A cube: the molecule's shape -->
-        <svg
-          viewBox="0 0 20 20"
-          class="h-5 w-5"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+        <path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z" />
+        <path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" />
+      </svg>
+
+      <template #status="{ open }">
+        <!-- Stays below the button while the shape is worked out -->
+        <span
+          v-if="shapeBusy && !open"
+          class="below absolute left-1/2 flex -translate-x-1/2 items-center gap-2 panel-border rounded-lg bg-zinc-900 px-2.5 py-1.5 text-sm whitespace-nowrap"
+          :class="
+            display.status === 'failed' ? 'text-amber-300' : 'text-zinc-300'
+          "
+          role="status"
+          data-testid="shape-status"
         >
-          <path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z" />
-          <path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" />
-        </svg>
-
-        <template #popup>
-          <PopTransition>
-            <div
-              v-if="modeMenuOpen"
-              id="mode-menu"
-              class="below absolute left-1/2 w-72 -translate-x-1/2 rounded-2xl bg-zinc-900 p-1.5 text-sm"
-              role="menu"
-              aria-label="Display mode"
-            >
-              <button
-                v-for="option in modes"
-                :key="option.mode"
-                type="button"
-                role="menuitemradio"
-                :aria-checked="display.mode === option.mode"
-                class="flex w-full items-start gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-white/10"
-                @click="pickMode(option.mode)"
-              >
-                <span
-                  class="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ring-2"
-                  :class="
-                    display.mode === option.mode
-                      ? 'ring-zinc-100'
-                      : 'ring-zinc-600'
-                  "
-                  aria-hidden="true"
-                >
-                  <span
-                    v-if="display.mode === option.mode"
-                    class="h-1.5 w-1.5 rounded-full bg-zinc-100"
-                  />
-                </span>
-                <span>
-                  <span class="block font-medium text-zinc-100">{{
-                    option.label
-                  }}</span>
-                  <span class="block text-xs leading-snug text-zinc-400">{{
-                    option.hint
-                  }}</span>
-                </span>
-              </button>
-            </div>
-          </PopTransition>
-
-          <!-- Stays below the button while the shape is worked out -->
           <span
-            v-if="shapeBusy && !modeMenuOpen"
-            class="below absolute left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-sm whitespace-nowrap"
-            :class="
-              display.status === 'failed' ? 'text-amber-300' : 'text-zinc-300'
-            "
-            role="status"
-            data-testid="shape-status"
-          >
-            <span
-              v-if="display.status === 'calculating'"
-              class="h-3 w-3 animate-spin rounded-full border-2 border-zinc-600 border-t-zinc-200"
-              aria-hidden="true"
-            />
-            {{
-              display.status === "calculating"
-                ? "Calculating shape…"
-                : "Couldn't calculate a realistic shape"
-            }}
-          </span>
+            v-if="display.status === 'calculating'"
+            class="h-3 w-3 animate-spin rounded-full border-2 border-zinc-600 border-t-zinc-200"
+            aria-hidden="true"
+          />
+          {{
+            display.status === "calculating"
+              ? "Calculating shape…"
+              : "Couldn't calculate a realistic shape"
+          }}
+        </span>
+      </template>
+    </ToolChoice>
+    <ToolChoice
+      label="Theme"
+      :hint="`Theme: ${themeLabel}`"
+      :options="themes"
+      :model-value="display.theme"
+      @update:model-value="display.setTheme"
+    >
+      <!-- Sun, moon, or half-filled circle for auto -->
+      <svg
+        viewBox="0 0 20 20"
+        class="h-5 w-5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <template v-if="display.theme === 'light'">
+          <circle cx="10" cy="10" r="3.25" />
+          <path
+            d="M10 2.5v1.5M10 16v1.5M2.5 10H4M16 10h1.5M4.7 4.7l1 1M14.3 14.3l1 1M4.7 15.3l1-1M14.3 5.7l1-1"
+          />
         </template>
-      </ToolButton>
-    </div>
+        <path
+          v-else-if="display.theme === 'dark'"
+          d="M16.5 12.2A6.5 6.5 0 0 1 7.8 3.5a6.5 6.5 0 1 0 8.7 8.7z"
+        />
+        <template v-else>
+          <circle cx="10" cy="10" r="6.5" />
+          <path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" />
+        </template>
+      </svg>
+    </ToolChoice>
 
     <div class="mx-1 my-auto h-6 w-px bg-white/15" aria-hidden="true" />
 
@@ -339,7 +316,8 @@ const shapeBusy = computed(
       <!-- A hydrogen atom, with the number of slots it would fill -->
       <span class="relative">
         <span
-          class="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-100 text-xs font-bold text-zinc-900"
+          class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ring-1 ring-white/15"
+          :style="swatch('H')"
           >H</span
         >
         <span
@@ -360,6 +338,6 @@ const shapeBusy = computed(
 
 /* Drop-downs line up with the toolbar's bottom edge, like the tooltips */
 .below {
-  top: calc(100% + var(--menu-padding) + 0.5rem);
+  top: calc(100% + var(--menu-padding) + var(--panel-border-width) + 0.5rem);
 }
 </style>

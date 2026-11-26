@@ -1,15 +1,18 @@
-import { fileNameFor, parseMoleculeFile, serialise } from "../core/serialise";
+import { fileNameFor, serialise } from "../core/serialise";
 import { useInfoStore } from "../stores/info";
 import { useInteractionStore } from "../stores/interaction";
 import { useMoleculeStore } from "../stores/molecule";
+import { useSavedStore } from "../stores/saved";
 import { useToastStore } from "../stores/toast";
+import { pickMoleculeFile, readMoleculeFile } from "./filePicker";
 
-/** New, save to a file, and open a file */
+/** New, save (to a file and My molecules), and open a file */
 export function useFileActions() {
   const molecule = useMoleculeStore();
   const interaction = useInteractionStore();
   const info = useInfoStore();
   const toast = useToastStore();
+  const saved = useSavedStore();
 
   function newMolecule() {
     interaction.cancel();
@@ -32,11 +35,16 @@ export function useFileActions() {
     link.download = name;
     link.click();
     URL.revokeObjectURL(url);
-    toast.show(`Saved ${name}`);
+
+    if (saved.save(molecule.molecule, info.name)) {
+      toast.show(`Saved ${name} and added it to My molecules`);
+    } else {
+      toast.show(`Saved ${name}, but couldn't add it to My molecules`, "error");
+    }
   }
 
   async function openFile(file: File) {
-    const result = parseMoleculeFile(await file.text());
+    const result = await readMoleculeFile(file);
     if (!result.ok) {
       toast.show(`Couldn't open ${file.name}: ${result.error}`, "error");
       return;
@@ -48,16 +56,7 @@ export function useFileActions() {
 
   /** Shows the browser's file picker and opens the chosen file */
   function pickFile() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.addEventListener("change", () => {
-      const file = input.files?.[0];
-      if (file) {
-        void openFile(file);
-      }
-    });
-    input.click();
+    pickMoleculeFile((file) => void openFile(file));
   }
 
   return { newMolecule, save, openFile, pickFile };

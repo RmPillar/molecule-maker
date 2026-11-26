@@ -16,12 +16,15 @@ const AUTOSAVE_DELAY_MS = 300;
  */
 export function restoreSession({ molecule = true } = {}): boolean {
   const display = useDisplayStore();
-  const { displayMode, infoOpen } = readPrefs();
+  const { displayMode, infoOpen, theme } = readPrefs();
   if (displayMode) {
     display.setMode(displayMode);
   }
   if (infoOpen !== undefined) {
     display.setInfoOpen(infoOpen);
+  }
+  if (theme) {
+    display.setTheme(theme);
   }
 
   const saved = molecule ? readAutosave() : null;
@@ -45,7 +48,8 @@ export function usePersistence() {
     },
   );
   watch(
-    () => [display.mode, display.infoOpen] as const,
-    ([displayMode, infoOpen]) => writePrefs({ displayMode, infoOpen }),
+    () => [display.mode, display.infoOpen, display.theme] as const,
+    ([displayMode, infoOpen, theme]) =>
+      writePrefs({ displayMode, infoOpen, theme }),
   );
 }
