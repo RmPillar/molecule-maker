@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, useTemplateRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 import { ELEMENTS } from "../core/elements";
 import { getAtom } from "../core/molecule";
+import { LIBRARY } from "../library";
 import { useLibraryStore } from "../stores/library";
 import { useMoleculeStore } from "../stores/molecule";
 import { useSavedStore } from "../stores/saved";
 import LibraryList from "./LibraryList.vue";
 import SavedList from "./SavedList.vue";
+import { matchesName } from "./search";
 
 const library = useLibraryStore();
 const saved = useSavedStore();
@@ -21,18 +23,38 @@ const title = computed(() => {
   return `Attach a molecule to ${ELEMENTS[element].name.toLowerCase()}`;
 });
 const dialog = useTemplateRef<HTMLElement>("dialog");
+const searchInput = useTemplateRef<HTMLInputElement>("searchInput");
+
+// Search by name across My molecules and the starters
+const query = ref("");
+const savedMatches = computed(
+  () =>
+    saved.molecules.filter((entry) => matchesName(entry.name, query.value))
+      .length,
+);
+const starterMatches = computed(
+  () => LIBRARY.filter((entry) => matchesName(entry.title, query.value)).length,
+);
+const searching = computed(() => query.value.trim() !== "");
 
 function onKeyDown(event: KeyboardEvent) {
   // The save dialog, when open on top, handles its own Escape
-  if (event.key === "Escape" && !saved.editor) {
-    event.stopPropagation();
+  if (event.key !== "Escape" || saved.editor) {
+    return;
+  }
+  event.stopPropagation();
+  // Escape clears a search first, then closes
+  if (query.value) {
+    query.value = "";
+  } else {
     library.close();
   }
 }
 
 onMounted(() => {
   window.addEventListener("keydown", onKeyDown, true);
-  dialog.value?.focus();
+  // Ready to type a name straight away
+  (searchInput.value ?? dialog.value)?.focus();
 });
 onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
 </script>
@@ -104,10 +126,36 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
         </template>
       </p>
 
-      <section class="mb-5">
+      <div class="relative mb-5">
+        <!-- Magnifying glass -->
+        <svg
+          viewBox="0 0 20 20"
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="9" cy="9" r="5.5" />
+          <path d="m13 13 4 4" />
+        </svg>
+        <input
+          ref="searchInput"
+          v-model="query"
+          type="search"
+          placeholder="Search by name"
+          aria-label="Search molecules by name"
+          class="block w-full rounded-lg bg-white/5 py-2 pr-3 pl-9 text-sm text-zinc-100 ring-1 ring-white/15 outline-none placeholder:text-zinc-500 focus:ring-2 focus:ring-sky-400"
+          data-testid="library-search"
+        />
+      </div>
+
+      <section v-if="!searching || savedMatches > 0" class="mb-5">
         <h3 class="mb-2 text-sm font-medium text-zinc-300">My molecules</h3>
         <SavedList
           v-if="saved.molecules.length > 0"
+          :query="query"
           @pick="library.pickSaved"
         />
         <p v-else class="text-sm text-zinc-500">
@@ -115,12 +163,24 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
         </p>
       </section>
 
-      <section>
+      <section v-if="!searching || starterMatches > 0">
         <h3 class="mb-2 text-sm font-medium text-zinc-300">
           Starter molecules
         </h3>
-        <LibraryList :loading-id="library.loadingId" @pick="library.pick" />
+        <LibraryList
+          :loading-id="library.loadingId"
+          :query="query"
+          @pick="library.pick"
+        />
       </section>
+
+      <p
+        v-if="searching && savedMatches === 0 && starterMatches === 0"
+        class="py-6 text-center text-sm text-zinc-500"
+        data-testid="library-no-matches"
+      >
+        No molecules match “{{ query.trim() }}”.
+      </p>
     </div>
   </div>
 </template>

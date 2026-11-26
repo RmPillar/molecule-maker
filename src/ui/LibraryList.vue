@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { LIBRARY, LIBRARY_GROUPS, type LibraryEntry } from "../library";
+import { computed } from "vue";
+import CardDiagram from "./CardDiagram.vue";
+import { matchesName } from "./search";
 
-defineProps<{ loadingId: string | null }>();
+const props = withDefaults(
+  defineProps<{ loadingId: string | null; query?: string }>(),
+  { query: "" },
+);
 const emit = defineEmits<{ pick: [entry: LibraryEntry] }>();
 
-const sections = LIBRARY_GROUPS.map((group) => ({
-  ...group,
-  entries: LIBRARY.filter((entry) => entry.group === group.id),
-}));
+// Sections with nothing matching the search are left out
+const sections = computed(() =>
+  LIBRARY_GROUPS.map((group) => ({
+    ...group,
+    entries: LIBRARY.filter(
+      (entry) =>
+        entry.group === group.id && matchesName(entry.title, props.query),
+    ),
+  })).filter((section) => section.entries.length > 0),
+);
 </script>
 
 <template>
@@ -31,6 +43,7 @@ const sections = LIBRARY_GROUPS.map((group) => ({
           :data-library="entry.id"
           @click="emit('pick', entry)"
         >
+          <CardDiagram :source="{ smiles: entry.smiles }" class="mb-1" />
           <span
             class="flex w-full items-center justify-between gap-2 font-medium"
           >

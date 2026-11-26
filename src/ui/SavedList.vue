@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import type { SavedMolecule } from "../persistence";
 import { useSavedStore } from "../stores/saved";
+import CardDiagram from "./CardDiagram.vue";
+import { matchesName } from "./search";
 
+const props = withDefaults(defineProps<{ query?: string }>(), { query: "" });
 const emit = defineEmits<{ pick: [saved: SavedMolecule] }>();
 const saved = useSavedStore();
+const shown = computed(() =>
+  saved.molecules.filter((entry) => matchesName(entry.name, props.query)),
+);
 
 /** How long "Remove?" waits for the second click */
 const CONFIRM_MS = 3000;
@@ -33,13 +39,14 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
     class="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3"
     data-testid="saved-list"
   >
-    <li v-for="entry in saved.molecules" :key="entry.id" class="relative">
+    <li v-for="entry in shown" :key="entry.id" class="relative">
       <button
         type="button"
         class="flex h-full w-full flex-col items-start rounded-lg bg-white/5 py-2 pr-16 pl-3 text-left ring-1 ring-white/10 transition hover:bg-white/10 hover:ring-white/20"
         :data-saved="entry.name"
         @click="emit('pick', entry)"
       >
+        <CardDiagram :source="{ molecule: entry.molecule }" class="mb-1" />
         <span class="font-medium wrap-break-word">{{ entry.name }}</span>
         <span
           v-if="entry.description"

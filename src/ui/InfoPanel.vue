@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 import { useDisplayStore } from "../stores/display";
 import { useInfoStore } from "../stores/info";
 import { useLookupStore } from "../stores/lookup";
+import StructureDrawing from "./StructureDrawing.vue";
 
 const info = useInfoStore();
 const display = useDisplayStore();
@@ -150,18 +151,7 @@ onBeforeUnmount(() => {
           :aria-label="`Structure diagram of ${info.name ?? 'the molecule'}`"
           data-testid="structure-diagram"
         >
-          <!-- Safe: OpenChemLib draws this from our own atoms and bonds; no
-               user-written text goes into it -->
-          <!-- eslint-disable vue/no-v-html -->
-          <div
-            class="diagram max-h-full max-w-full"
-            :style="{
-              width: `${info.diagram.width * DIAGRAM_SCALE}px`,
-              aspectRatio: `${info.diagram.width} / ${info.diagram.height}`,
-            }"
-            v-html="info.diagram.svg"
-          />
-          <!-- eslint-enable vue/no-v-html -->
+          <StructureDrawing :diagram="info.diagram" :scale="DIAGRAM_SCALE" />
         </div>
 
         <p v-if="info.emptySlots > 0" class="mt-2 text-xs text-zinc-500">
@@ -263,11 +253,3 @@ onBeforeUnmount(() => {
     </div>
   </section>
 </template>
-
-<style scoped>
-.diagram :deep(svg) {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-</style>

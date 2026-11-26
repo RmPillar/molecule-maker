@@ -125,9 +125,12 @@ const shapeBusy = computed(
         stroke-linejoin="round"
         aria-hidden="true"
       >
+        <!-- Floppy disk: body with a clipped corner, shutter and label -->
         <path
-          d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M3.5 13.5v1.5A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-1.5"
+          d="M4.5 3h9.25L17 6.25v9.25a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5v-11A1.5 1.5 0 0 1 4.5 3z"
         />
+        <path d="M6.5 3v3.5h6V3" />
+        <path d="M6 17v-5h8v5" />
       </svg>
     </ToolMenu>
     <ToolButton

@@ -195,7 +195,13 @@ test("the library has biological molecules in their own sections", async ({
   const aminoAcids = dialog.locator('[data-library-group="amino-acids"]');
   await expect(aminoAcids).toContainText("Amino acids");
 
-  await aminoAcids.getByRole("button", { name: /^Glycine/ }).click();
+  // Each card shows the molecule's structure
+  const glycine = aminoAcids.getByRole("button", { name: /^Glycine/ });
+  await expect(
+    glycine.getByTestId("card-diagram").locator("svg"),
+  ).toBeVisible();
+
+  await glycine.click();
   await expect(page.getByTestId("formula")).toHaveText("C2H5NO2");
   await expect(page.getByTestId("molecule-name")).toHaveText(
     "aminoacetic acid",
@@ -244,4 +250,44 @@ test("names and describes a saved molecule, and edits it in the library", async 
   await card.getByRole("button", { name: "Edit Methane" }).click();
   await dialog.getByLabel("Name").fill("  ");
   await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("searches the library by name", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("menuitem", { name: /Save to My molecules/ }).click();
+  await page.getByTestId("save-dialog").getByLabel("Name").fill("Swamp gas");
+  await page
+    .getByTestId("save-dialog")
+    .getByRole("button", { name: "Save" })
+    .click();
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const dialog = page.getByTestId("library-dialog");
+  const search = dialog.getByTestId("library-search");
+  // Focused, ready to type
+  await expect(search).toBeFocused();
+
+  await page.keyboard.type("gluc");
+  const cards = dialog.getByRole("listitem");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Glucose");
+  await expect(dialog).not.toContainText("My molecules");
+
+  await search.fill("SWAMP");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Swamp gas");
+  await expect(dialog).not.toContainText("Starter molecules");
+
+  await search.fill("unobtainium");
+  await expect(dialog.getByTestId("library-no-matches")).toHaveText(
+    "No molecules match “unobtainium”.",
+  );
+
+  // Escape clears the search, then closes
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: /^Benzene/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });
