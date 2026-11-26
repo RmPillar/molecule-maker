@@ -8,13 +8,16 @@ export type PickTarget =
 export const sameTarget = (a: PickTarget | null, b: PickTarget | null) =>
   a?.kind === b?.kind && a?.id === b?.id;
 
-/** Shown while the user picks where a molecule being attached bonds on */
+/**
+ * Shown while the user picks an atom to bond to: where a molecule being
+ * attached bonds on, or the other end of a new bond within the molecule.
+ */
 export interface AttachPreview {
-  /** The atom it will bond to */
+  /** The atom the new bond starts from */
   readonly anchor: AtomId;
-  /** Atoms of the molecule being attached */
+  /** Atoms of the molecule being attached (none when bonding within one) */
   readonly incoming: readonly AtomId[];
-  /** Incoming atoms that can take the bond */
+  /** Atoms that can take the bond */
   readonly eligible: readonly AtomId[];
 }
 

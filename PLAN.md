@@ -226,7 +226,7 @@ Each phase ends with something usable in the browser.
 
 Stereochemistry (cis/trans, R/S), charges and ions, expanded valence (e.g. SO₄-style sulfur), fused
 and bridged ring naming, esters and amides in the local namer (PubChem will still name them if they
-are known), bonding two existing atoms to close an arbitrary ring, and removing a bond on its own.
+are known), and removing a bond on its own.
 
 ## Decisions log
 
@@ -284,3 +284,4 @@ are known), bonding two existing atoms to close an arbitrary ring, and removing 
 - **Fused rings in the simple layout:** rings are the smallest set of smallest rings (shortest cycle through each bond, kept smallest-first if independent over GF(2)). A ring sharing a bond with one already placed is drawn as a polygon on the far side of that bond, sized to it, in the same plane, so indole and purines draw flat and joined. Fused rings still can't be *built* in the editor; they arrive from the library or a file.
 - **Naming saved molecules:** "Save to My molecules" (⌘S) opens a dialog with a name (pre-filled with the IUPAC name, or the formula) and an optional description. Saving a structure that's already saved starts from its details and updates that entry. Each card in My molecules has an edit button for the same dialog. Descriptions are stored with the entry; older entries read back with none. Dialogs fade with opacity (not autoAlpha) so they can take focus as soon as they mount.
 - **Aromatic rings:** six-membered C/N rings whose bonds alternate single/double (benzene, phenyl, pyridine-like; `core/aromatic.ts`) are drawn with single-strand bonds and a circle inside for the delocalised electrons, instead of one Kekulé structure's double bonds. The molecule itself still stores the alternating orders (naming, PubChem, conformers and bond editing are unchanged); the bond menu notes when a bond is part of such a ring. Five-membered rings like pyrrole don't alternate, so they keep their double bonds.
+- **Bonding two atoms (closing rings):** "Bond to another atom…" in an atom's menu, then click the other atom. Both need a free slot or a hydrogen to swap out (like attaching), and they mustn't already be bonded (the bond menu changes order). Only atoms that can take the bond light up while picking; Escape cancels; one undo step. The simple layout's ring finder and fused-ring placement draw the new ring.

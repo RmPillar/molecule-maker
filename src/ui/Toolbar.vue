@@ -70,8 +70,16 @@ const saveActions: MenuAction[] = [
   },
 ];
 
+// Shown below the display mode button, except while a banner (choosing a
+// side, attaching, bonding) sits in that space
+const bannerShowing = computed(() =>
+  ["choose", "attach", "connect"].includes(interaction.state.kind),
+);
 const shapeBusy = computed(
-  () => display.mode === "realistic" && display.status !== "ready",
+  () =>
+    display.mode === "realistic" &&
+    display.status !== "ready" &&
+    !bannerShowing.value,
 );
 </script>
 

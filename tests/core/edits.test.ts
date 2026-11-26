@@ -4,6 +4,9 @@ import {
   addRing,
   attachMolecule,
   checkAttach,
+  checkConnect,
+  connectAtoms,
+  connectableAtoms,
   checkAddAtom,
   checkAddRing,
   checkBondOrder,
@@ -443,5 +446,57 @@ describe("attachMolecule", () => {
     expect(() => attachMolecule(ethane, 1, createMolecule("O"), 1)).toThrow(
       EditError,
     );
+  });
+});
+
+describe("connectAtoms", () => {
+  it("closes a chain into a ring with a single bond", () => {
+    const { builder, ids } = chain(3);
+    const [first, , last] = ids as [number, number, number];
+    const { molecule, removed } = connectAtoms(builder.molecule, first, last);
+
+    expect(removed).toEqual([]);
+    expect(bondBetween(molecule, first, last)?.order).toBe(1);
+    // Cyclopropane once filled
+    expect(elementCounts(fillHydrogens(molecule).molecule)).toEqual({
+      C: 3,
+      H: 6,
+    });
+  });
+
+  it("swaps out a hydrogen on a full atom", () => {
+    const { builder, ids } = chain(3);
+    const filled = builder.fill().molecule;
+    const [first, , last] = ids as [number, number, number];
+    const { molecule, removed } = connectAtoms(filled, first, last);
+
+    expect(removed).toHaveLength(2);
+    expect(elementCounts(molecule)).toEqual({ C: 3, H: 6 });
+    expect(freeSlots(molecule, first)).toBe(0);
+  });
+
+  it("refuses the same atom, bonded pairs, and atoms with no room", () => {
+    const { builder, ids } = chain(2);
+    const [a, b] = ids as [number, number];
+    const water = builder.add(b, "O");
+    builder.add(water, "H");
+    const molecule = builder.molecule;
+    const hydrogen = attachedHydrogens(molecule, water)[0]!;
+
+    expect(checkConnect(molecule, a, a).ok).toBe(false);
+    expect(checkConnect(molecule, a, b)).toMatchObject({ ok: false });
+    expect(checkConnect(molecule, a, hydrogen)).toEqual({
+      ok: false,
+      reason: "Hydrogen has no free slots or hydrogens to swap",
+    });
+    expect(() => connectAtoms(molecule, a, b)).toThrow(EditError);
+  });
+
+  it("lists the atoms an atom could bond to", () => {
+    const { builder, ids } = chain(4);
+    const [c1, c2, c3, c4] = ids as [number, number, number, number];
+
+    expect(connectableAtoms(builder.molecule, c1)).toEqual([c3, c4]);
+    expect(connectableAtoms(builder.molecule, c2)).toEqual([c4]);
   });
 });

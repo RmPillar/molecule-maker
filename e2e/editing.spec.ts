@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clickAtom, clickBond, open } from "./helpers";
+import { atomPosition, clickAtom, clickBond, open } from "./helpers";
 
 // Atoms and bonds share one id counter: each added atom takes the next id,
 // then its bond takes the one after
@@ -103,4 +103,41 @@ test("removing the last atom shows the start screen", async ({ page }) => {
 
   await clickAtom(page, 1);
   await expect(page.getByTestId("atom-menu")).toContainText("Nitrogen");
+});
+
+test("bonds two atoms to close a ring", async ({ page }) => {
+  // Propane's skeleton: C1–C2–C4
+  await open(page);
+  const menu = page.getByTestId("atom-menu");
+  await clickAtom(page, 1);
+  await menu.getByRole("button", { name: "Add atom or ring" }).click();
+  await menu.getByRole("button", { name: "Carbon" }).click();
+  await clickAtom(page, 2);
+  await menu.getByRole("button", { name: "Add atom or ring" }).click();
+  await menu.getByRole("button", { name: "Carbon" }).click();
+  await expect(page.getByTestId("molecule-name")).toHaveText("propane");
+
+  await clickAtom(page, 1);
+  await menu.getByRole("button", { name: "Bond to another atom…" }).click();
+  const banner = page.getByTestId("choose-banner");
+  await expect(banner).toContainText("Click the atom to bond to");
+  // Same gap below the toolbar as above it
+  const toolbar = (await page
+    .getByRole("navigation", { name: "Tools" })
+    .boundingBox())!;
+  const bannerBox = (await banner.boundingBox())!;
+  expect(bannerBox.y - (toolbar.y + toolbar.height)).toBeCloseTo(toolbar.y, 0);
+  await clickAtom(page, 4);
+
+  await expect(banner).toBeHidden();
+  await expect(page.getByTestId("molecule-name")).toHaveText("cyclopropane");
+  await expect(page.getByTestId("formula")).toHaveText("C3H6");
+
+  // Drawn as a triangle: all three ring bonds the same length on screen
+  const a = await atomPosition(page, 1);
+  const b = await atomPosition(page, 2);
+  const c = await atomPosition(page, 4);
+  const side = (p: typeof a, q: typeof a) => Math.hypot(p.x - q.x, p.y - q.y);
+  const sides = [side(a, b), side(b, c), side(c, a)];
+  expect(Math.max(...sides) / Math.min(...sides)).toBeLessThan(1.15);
 });

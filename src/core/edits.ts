@@ -2,6 +2,7 @@ import { ELEMENTS, type ElementSymbol } from "./elements";
 import { removalFragments } from "./fragments";
 import {
   attachedHydrogens,
+  bondBetween,
   freeSlots,
   getAtom,
   getBond,
@@ -297,6 +298,59 @@ export function attachMolecule(
   draft.nextId = Math.max(molecule.nextId, incoming.nextId);
   draft.removeAtoms(new Set(removed));
   draft.addBond(anchorId, targetId, 1);
+
+  return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Bonding two atoms already in the molecule (e.g. to close a ring)
+
+export function checkConnect(
+  molecule: Molecule,
+  a: AtomId,
+  b: AtomId,
+): Availability {
+  if (a === b) {
+    return { ok: false, reason: "An atom can't bond to itself" };
+  }
+  if (bondBetween(molecule, a, b)) {
+    return {
+      ok: false,
+      reason: "These atoms are already bonded; click the bond to change it",
+    };
+  }
+  const first = checkAttach(molecule, a);
+  return first.ok ? checkAttach(molecule, b) : first;
+}
+
+/** Atoms that `atomId` could bond to */
+export function connectableAtoms(molecule: Molecule, atomId: AtomId): AtomId[] {
+  if (!checkAttach(molecule, atomId).ok) {
+    return [];
+  }
+  return molecule.atoms
+    .map((atom) => atom.id)
+    .filter((id) => checkConnect(molecule, atomId, id).ok);
+}
+
+/**
+ * Bonds two atoms with a single bond. An atom without a free slot gives up
+ * its newest hydrogen to make room.
+ */
+export function connectAtoms(
+  molecule: Molecule,
+  a: AtomId,
+  b: AtomId,
+): { molecule: Molecule; removed: AtomId[] } {
+  assertAvailable(checkConnect(molecule, a, b));
+
+  const removed = [
+    ...hydrogenToSwap(molecule, a),
+    ...hydrogenToSwap(molecule, b),
+  ];
+  const draft = new Draft(molecule);
+  draft.removeAtoms(new Set(removed));
+  draft.addBond(a, b, 1);
 
   return { molecule: draft.finish(), removed };
 }

@@ -86,6 +86,13 @@ export const useMoleculeStore = defineStore("molecule", () => {
     return result.removed;
   }
 
+  /** Bonds two atoms already in the molecule, e.g. to close a ring */
+  function connect(a: AtomId, b: AtomId): AtomId[] {
+    const result = edits.connectAtoms(molecule.value, a, b);
+    commit(result.molecule);
+    return result.removed;
+  }
+
   function planRemoval(atomId: AtomId): edits.RemovalPlan {
     return edits.planRemoval(molecule.value, atomId);
   }
@@ -129,6 +136,7 @@ export const useMoleculeStore = defineStore("molecule", () => {
     addRing,
     replaceAtom,
     attach,
+    connect,
     planRemoval,
     removeAtom,
     setBondOrder,

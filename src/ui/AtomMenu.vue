@@ -134,6 +134,29 @@ const replacingRemovesHydrogens = computed(() =>
       </button>
       <button
         type="button"
+        class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left transition enabled:hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+        :disabled="!menu.connect.ok"
+        :title="menu.connect.ok ? undefined : menu.connect.reason"
+        @click="interaction.startConnect()"
+      >
+        <!-- A bond closing a triangle into a ring -->
+        <svg
+          viewBox="0 0 20 20"
+          class="h-4 w-4 text-zinc-400"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 15 10 4l6 11" />
+          <path d="M4 15h12" stroke-dasharray="2 2.5" />
+        </svg>
+        <span>Bond to another atom…</span>
+      </button>
+      <button
+        type="button"
         class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-red-300 transition hover:bg-red-500/15"
         @click="interaction.removeAtom()"
       >

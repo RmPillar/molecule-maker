@@ -102,7 +102,11 @@ export type FragmentState = "normal" | "active" | "dimmed";
 
 export type OutlineState = "normal" | { tint: number };
 
+/** Pulses the glow on the piece under the pointer while choosing a side */
 const pulse = (base: number) => sin(time.mul(6)).mul(0.1).add(base);
+
+/** Strength of the blue glow on a hovered or selected atom or bond */
+const HOVER_GLOW = 0.3;
 
 /** How highlighted (hovered or selected) a mesh is, 0–1; tweened per object */
 export interface HighlightState {
@@ -155,8 +159,9 @@ function shading(
   const activeGlow = color(tint ?? HIGHLIGHT_COLOR)
     .mul(pulse(0.3))
     .mul(float(state === "active" ? 1 : 0));
+  // A steady glow; only how much of it shows is animated (fading in and out)
   const hoverGlow = color(HIGHLIGHT_COLOR)
-    .mul(pulse(0.3))
+    .mul(HOVER_GLOW)
     .mul(highlightAmount.mul(float(highlightable ? 1 : 0)));
   return {
     // Unchosen pieces fade towards the background

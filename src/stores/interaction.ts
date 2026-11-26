@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
 import type { ElementSymbol } from "../core/elements";
-import { checkAttach } from "../core/edits";
+import { checkAttach, connectableAtoms } from "../core/edits";
 import { removalFragments } from "../core/fragments";
 import type { AtomId, BondId, BondOrder, Molecule } from "../core/molecule";
 import type { RingKind } from "../core/rings";
@@ -43,6 +43,13 @@ export type Interaction =
       readonly incoming: Molecule;
       /** Its atoms that can take the bond */
       readonly eligible: AtomId[];
+    }
+  | {
+      readonly kind: "connect";
+      /** Atom the new bond starts from */
+      readonly atomId: AtomId;
+      /** Atoms it can bond to */
+      readonly eligible: AtomId[];
     };
 
 /** Which page of an atom's menu is showing */
@@ -65,7 +72,11 @@ export const useInteractionStore = defineStore("interaction", () => {
   /** The atom or bond whose menu is open */
   const selected = computed<PickTarget | null>(() => {
     const current = state.value;
-    if (current.kind === "atom" || current.kind === "attach") {
+    if (
+      current.kind === "atom" ||
+      current.kind === "attach" ||
+      current.kind === "connect"
+    ) {
       return { kind: "atom", id: current.atomId };
     }
     if (current.kind === "bond") {
@@ -92,13 +103,21 @@ export const useInteractionStore = defineStore("interaction", () => {
 
   const attachPreview = computed<AttachPreview | null>(() => {
     const current = state.value;
-    return current.kind === "attach"
-      ? {
-          anchor: current.atomId,
-          incoming: current.incoming.atoms.map((atom) => atom.id),
-          eligible: current.eligible,
-        }
-      : null;
+    if (current.kind === "attach") {
+      return {
+        anchor: current.atomId,
+        incoming: current.incoming.atoms.map((atom) => atom.id),
+        eligible: current.eligible,
+      };
+    }
+    if (current.kind === "connect") {
+      return {
+        anchor: current.atomId,
+        incoming: [],
+        eligible: current.eligible,
+      };
+    }
+    return null;
   });
 
   /** The molecule shown beside the current one while attaching */
@@ -136,6 +155,13 @@ export const useInteractionStore = defineStore("interaction", () => {
     if (current.kind === "attach") {
       if (target?.kind === "atom" && current.eligible.includes(target.id)) {
         finishAttach(target.id);
+      }
+      return;
+    }
+    if (current.kind === "connect") {
+      if (target?.kind === "atom" && current.eligible.includes(target.id)) {
+        molecule.connect(current.atomId, target.id);
+        close();
       }
       return;
     }
@@ -263,6 +289,18 @@ export const useInteractionStore = defineStore("interaction", () => {
     }
   }
 
+  /** From an atom's menu: the next atom clicked gets bonded to it */
+  function startConnect() {
+    const current = state.value;
+    if (current.kind !== "atom") {
+      return;
+    }
+    const eligible = connectableAtoms(molecule.molecule, current.atomId);
+    if (eligible.length > 0) {
+      state.value = { kind: "connect", atomId: current.atomId, eligible };
+    }
+  }
+
   function setBondOrder(order: BondOrder) {
     if (state.value.kind !== "bond") {
       return;
@@ -322,6 +360,7 @@ export const useInteractionStore = defineStore("interaction", () => {
     removeAtom,
     keep,
     startAttach,
+    startConnect,
     setBondOrder,
     cancel: close,
     dismissMenus,

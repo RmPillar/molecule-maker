@@ -241,4 +241,49 @@ describe("interaction store", () => {
       expect(molecule.molecule).toBe(before);
     });
   });
+
+  describe("bonding two atoms", () => {
+    it("bonds the atom from the menu to the next eligible atom clicked", () => {
+      const builder = new Builder("C");
+      const c2 = builder.add(1);
+      const c3 = builder.add(c2);
+      molecule.reset(builder.molecule);
+      const before = molecule.molecule;
+
+      interaction.select({ kind: "atom", id: 1 }, 0, 0);
+      interaction.startConnect();
+      expect(interaction.state).toMatchObject({
+        kind: "connect",
+        atomId: 1,
+        eligible: [c3],
+      });
+      expect(interaction.attachPreview).toEqual({
+        anchor: 1,
+        incoming: [],
+        eligible: [c3],
+      });
+
+      // Already bonded, so nothing happens
+      interaction.select({ kind: "atom", id: c2 }, 0, 0);
+      expect(interaction.state.kind).toBe("connect");
+
+      interaction.select({ kind: "atom", id: c3 }, 0, 0);
+      expect(interaction.state.kind).toBe("idle");
+      expect(bondBetween(molecule.molecule, 1, c3)).toBeDefined();
+
+      molecule.undo();
+      expect(molecule.molecule).toBe(before);
+    });
+
+    it("cancels without changing anything", () => {
+      const { c1 } = propane();
+      const before = molecule.molecule;
+      interaction.select({ kind: "atom", id: c1 }, 0, 0);
+      interaction.startConnect();
+      interaction.cancel();
+
+      expect(interaction.state.kind).toBe("idle");
+      expect(molecule.molecule).toBe(before);
+    });
+  });
 });

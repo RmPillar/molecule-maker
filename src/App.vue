@@ -95,6 +95,12 @@ watch([toolbarRect, panelRect], (_, [, previousPanel]) =>
     animate: previousPanel !== null && panelRect.value !== null,
   }),
 );
+// Banners sit below the toolbar with the same gap as above it (top-4)
+const TOOLBAR_GAP = 16;
+const bannerStyle = computed(() => ({
+  top: `${(toolbarRect.value?.bottom ?? 0) + TOOLBAR_GAP}px`,
+}));
+
 // The info panel matches the toolbar's width
 const panelWidth = computed(() =>
   toolbarRect.value ? `${toolbarRect.value.width}px` : undefined,
@@ -148,12 +154,20 @@ onBeforeUnmount(() => {
     <ChooseBanner
       v-if="interaction.state.kind === 'choose'"
       key="choose"
+      :style="bannerStyle"
       :message="`Removing this atom splits the molecule into ${interaction.state.fragments.length} pieces. Click the one to keep.`"
     />
     <ChooseBanner
       v-else-if="interaction.state.kind === 'attach'"
       key="attach"
+      :style="bannerStyle"
       message="Click the atom on the new molecule that should bond on."
+    />
+    <ChooseBanner
+      v-else-if="interaction.state.kind === 'connect'"
+      key="connect"
+      :style="bannerStyle"
+      message="Click the atom to bond to. Atoms that can take the bond light up."
     />
   </PopTransition>
 

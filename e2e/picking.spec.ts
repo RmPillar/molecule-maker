@@ -106,3 +106,21 @@ test("hover highlights fade in and out rather than switching", async ({
   await page.mouse.move(5, 300);
   await expect.poll(highlight).toBe(0);
 });
+
+test("the hover highlight is a steady colour, not a pulse", async ({
+  page,
+}) => {
+  await open(page, "/?demo=hexane");
+  const { x, y } = await atomPosition(page, 4);
+  await page.mouse.move(x, y);
+  // Let the fade-in finish
+  await page.waitForTimeout(500);
+
+  const clip = { x: x - 6, y: y - 6, width: 12, height: 12 };
+  const shots = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    shots.add((await page.screenshot({ clip })).toString("base64"));
+    await page.waitForTimeout(250);
+  }
+  expect(shots.size).toBe(1);
+});

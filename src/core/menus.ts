@@ -3,6 +3,7 @@ import {
   checkAddRing,
   checkAttach,
   checkBondOrder,
+  connectableAtoms,
   checkReplaceAtom,
   replaceAtom,
   setBondOrder,
@@ -50,6 +51,8 @@ export interface AtomMenuModel {
   readonly add: Availability;
   /** Whether another molecule can be bonded on here */
   readonly attach: Availability;
+  /** Whether this atom can be bonded to another atom in the molecule */
+  readonly connect: Availability;
   readonly elements: readonly ElementOption[];
   readonly rings: readonly RingOption[];
   /** Elements this atom could become */
@@ -75,6 +78,7 @@ export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
     valence: info.valence,
     add,
     attach: checkAttach(molecule, atomId),
+    connect: connectAvailability(molecule, atomId),
     elements: elementOptions(() => add),
     rings: RING_ORDER.map((kind) => ({
       kind,
@@ -92,6 +96,16 @@ export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
         : 0,
     })),
   };
+}
+
+function connectAvailability(molecule: Molecule, atomId: AtomId): Availability {
+  const own = checkAttach(molecule, atomId);
+  if (!own.ok) {
+    return own;
+  }
+  return connectableAtoms(molecule, atomId).length > 0
+    ? { ok: true }
+    : { ok: false, reason: "No other atom has room for a bond to this one" };
 }
 
 /** Every element, with availability decided by `check` */
