@@ -4,6 +4,7 @@ import {
   checkAttach,
   checkBondOrder,
   checkCharge,
+  checkRemoveBond,
   connectableAtoms,
   checkReplaceAtom,
   replaceAtom,
@@ -182,6 +183,8 @@ export interface BondMenuModel {
   /** In a ring drawn with a circle for its delocalised electrons */
   readonly aromatic: boolean;
   readonly options: readonly BondOption[];
+  /** Whether the bond can be removed (only ring bonds can) */
+  readonly remove: Availability;
 }
 
 export function bondMenu(molecule: Molecule, bondId: BondId): BondMenuModel {
@@ -208,6 +211,7 @@ export function bondMenu(molecule: Molecule, bondId: BondId): BondMenuModel {
             : 0,
       };
     }),
+    remove: checkRemoveBond(molecule, bondId),
   };
 }
 

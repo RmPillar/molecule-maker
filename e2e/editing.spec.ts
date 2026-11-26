@@ -141,3 +141,31 @@ test("bonds two atoms to close a ring", async ({ page }) => {
   const sides = [side(a, b), side(b, c), side(c, a)];
   expect(Math.max(...sides) / Math.min(...sides)).toBeLessThan(1.15);
 });
+
+test("removes a ring bond to open the ring", async ({ page }) => {
+  // Cyclopropane: C1–C2–C4 closed back to C1
+  await open(page);
+  const menu = page.getByTestId("atom-menu");
+  await clickAtom(page, 1);
+  await menu.getByRole("button", { name: "Add atom or ring" }).click();
+  await menu.getByRole("button", { name: "Carbon" }).click();
+  await clickAtom(page, 2);
+  await menu.getByRole("button", { name: "Add atom or ring" }).click();
+  await menu.getByRole("button", { name: "Carbon" }).click();
+  await clickAtom(page, 1);
+  await menu.getByRole("button", { name: "Bond to another atom…" }).click();
+  await clickAtom(page, 4);
+  await expect(page.getByTestId("molecule-name")).toHaveText("cyclopropane");
+
+  const bondMenu = page.getByTestId("bond-menu");
+  await clickBond(page, 1, 4);
+  await bondMenu.getByRole("button", { name: /Remove bond/ }).click();
+  await expect(bondMenu).toBeHidden();
+  await expect(page.getByTestId("molecule-name")).toHaveText("propane");
+
+  // With the ring open, no bond can be removed
+  await clickBond(page, 1, 2);
+  await expect(
+    bondMenu.getByRole("button", { name: /Remove bond/ }),
+  ).toBeDisabled();
+});

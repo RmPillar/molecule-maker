@@ -5,6 +5,7 @@ import {
   elementOptions,
   fillableSlots,
 } from "../../src/core/menus";
+import { connectAtoms } from "../../src/core/edits";
 import { createMolecule } from "../../src/core/molecule";
 import { bond, Builder, chain } from "./helpers";
 
@@ -109,6 +110,19 @@ describe("bondMenu", () => {
     );
 
     expect(menu.options.map((o) => o.removesHydrogens)).toEqual([0, 0, 0]);
+  });
+
+  it("only offers removal for ring bonds", () => {
+    const { builder, ids } = chain(3);
+    const [first, second, last] = ids as [number, number, number];
+
+    expect(
+      bondMenu(builder.molecule, bond(builder.molecule, first, second)).remove
+        .ok,
+    ).toBe(false);
+
+    const ring = connectAtoms(builder.molecule, first, last).molecule;
+    expect(bondMenu(ring, bond(ring, first, second)).remove.ok).toBe(true);
   });
 });
 

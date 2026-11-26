@@ -135,6 +135,13 @@ export const useMoleculeStore = defineStore("molecule", () => {
     return result.removed;
   }
 
+  /** Removes a ring bond, opening the ring */
+  function removeBond(bondId: BondId): AtomId[] {
+    const result = edits.removeBond(molecule.value, bondId);
+    commit(result.molecule);
+    return result.added;
+  }
+
   function fillHydrogens(): AtomId[] {
     const result = edits.fillHydrogens(molecule.value);
     commit(result.molecule);
@@ -170,6 +177,7 @@ export const useMoleculeStore = defineStore("molecule", () => {
     planRemoval,
     removeAtom,
     setBondOrder,
+    removeBond,
     fillHydrogens,
     undo,
     redo,

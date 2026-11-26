@@ -46,12 +46,14 @@ export function useShortcuts() {
       display.requestFit();
     } else if (key === "escape") {
       interaction.cancel();
-    } else if (
-      (key === "delete" || key === "backspace") &&
-      interaction.state.kind === "atom"
-    ) {
-      event.preventDefault();
-      interaction.removeAtom();
+    } else if (key === "delete" || key === "backspace") {
+      if (interaction.state.kind === "atom") {
+        event.preventDefault();
+        interaction.removeAtom();
+      } else if (interaction.state.kind === "bond") {
+        event.preventDefault();
+        interaction.removeBond();
+      }
     }
   }
 

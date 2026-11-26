@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
 import type { ElementSymbol } from "../core/elements";
-import { checkAttach, connectableAtoms } from "../core/edits";
+import { checkAttach, checkRemoveBond, connectableAtoms } from "../core/edits";
 import { removalFragments } from "../core/fragments";
 import type { AtomId, BondId, BondOrder, Molecule } from "../core/molecule";
 import type { RingKind } from "../core/rings";
@@ -339,6 +339,21 @@ export const useInteractionStore = defineStore("interaction", () => {
     close();
   }
 
+  /** From a bond's menu: removes the bond, opening its ring */
+  function removeBond() {
+    if (state.value.kind !== "bond") {
+      return;
+    }
+    const { bondId } = state.value;
+    const availability = checkRemoveBond(molecule.molecule, bondId);
+    if (availability.ok) {
+      molecule.removeBond(bondId);
+      close();
+    } else {
+      toast.show(availability.reason, "error");
+    }
+  }
+
   /** Closes atom/bond menus (e.g. when the user starts orbiting) */
   function dismissMenus() {
     if (state.value.kind === "atom" || state.value.kind === "bond") {
@@ -392,6 +407,7 @@ export const useInteractionStore = defineStore("interaction", () => {
     setCentreStereo,
     setBondStereoLabel,
     setBondOrder,
+    removeBond,
     cancel: close,
     dismissMenus,
     start,

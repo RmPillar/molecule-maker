@@ -95,5 +95,35 @@ const configuration = computed(() => stereo.bond(props.bondId));
         </svg>
       </button>
     </div>
+
+    <div class="mt-2 border-t border-white/10 pt-2">
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-red-300 transition enabled:hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+        :disabled="!menu.remove.ok"
+        :title="menu.remove.ok ? undefined : menu.remove.reason"
+        @click="interaction.removeBond()"
+      >
+        <svg
+          viewBox="0 0 20 20"
+          class="h-4 w-4 shrink-0"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            d="M8 3a1 1 0 0 0-1 1v1H4a1 1 0 0 0 0 2h.1l.8 9.1A2 2 0 0 0 6.9 18h6.2a2 2 0 0 0 2-1.9L15.9 7h.1a1 1 0 1 0 0-2h-3V4a1 1 0 0 0-1-1H8z"
+          />
+        </svg>
+        <span class="flex flex-col leading-tight">
+          <span>Remove bond</span>
+          <span v-if="!menu.remove.ok" class="text-xs text-zinc-500">
+            Only ring bonds can be removed
+          </span>
+        </span>
+        <kbd v-if="menu.remove.ok" class="ml-auto text-xs text-zinc-500"
+          >Del</kbd
+        >
+      </button>
+    </div>
   </div>
 </template>

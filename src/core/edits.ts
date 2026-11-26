@@ -476,6 +476,55 @@ export function connectAtoms(
   return { molecule: draft.finish(), removed };
 }
 
+/**
+ * A bond can be removed if its atoms stay joined another way, i.e. it's in a
+ * ring. Removing any other bond would split the molecule; removing an atom
+ * handles that.
+ */
+export function checkRemoveBond(
+  molecule: Molecule,
+  bondId: BondId,
+): Availability {
+  const bond = getBond(molecule, bondId);
+  const without = {
+    ...molecule,
+    bonds: molecule.bonds.filter((b) => b.id !== bondId),
+  };
+  return pieceOf(without, bond.a).includes(bond.b)
+    ? OK
+    : {
+        ok: false,
+        reason:
+          "Only bonds in a ring can be removed; this would split the molecule",
+      };
+}
+
+/**
+ * Removes a ring bond, opening the ring. The reverse of connectAtoms: an end
+ * that already carries hydrogens gets one back for the freed slot.
+ */
+export function removeBond(
+  molecule: Molecule,
+  bondId: BondId,
+): { molecule: Molecule; added: AtomId[] } {
+  assertAvailable(checkRemoveBond(molecule, bondId));
+
+  const bond = getBond(molecule, bondId);
+  const draft = new Draft(molecule);
+  draft.bonds = draft.bonds.filter((b) => b.id !== bondId);
+  const added: AtomId[] = [];
+
+  for (const end of [bond.a, bond.b]) {
+    if (attachedHydrogens(molecule, end).length > 0) {
+      const hydrogen = draft.addAtom("H");
+      draft.addBond(end, hydrogen, 1);
+      added.push(hydrogen);
+    }
+  }
+
+  return { molecule: draft.finish(), added };
+}
+
 // ---------------------------------------------------------------------------
 // Stereochemistry (the shape is stored; see stereo.ts)
 

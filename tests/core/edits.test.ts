@@ -10,11 +10,13 @@ import {
   checkAddAtom,
   checkAddRing,
   checkBondOrder,
+  checkRemoveBond,
   checkReplaceAtom,
   EditError,
   fillHydrogens,
   planRemoval,
   removeAtom,
+  removeBond,
   replaceAtom,
   setBondOrder,
 } from "../../src/core/edits";
@@ -498,5 +500,65 @@ describe("connectAtoms", () => {
 
     expect(connectableAtoms(builder.molecule, c1)).toEqual([c3, c4]);
     expect(connectableAtoms(builder.molecule, c2)).toEqual([c4]);
+  });
+});
+
+describe("removeBond", () => {
+  it("opens a ring back into a chain", () => {
+    const { builder, ids } = chain(3);
+    const [first, , last] = ids as [number, number, number];
+    const ring = connectAtoms(builder.molecule, first, last).molecule;
+    const bondId = bondBetween(ring, first, last)!.id;
+
+    const { molecule, added } = removeBond(ring, bondId);
+
+    expect(added).toEqual([]);
+    expect(bondBetween(molecule, first, last)).toBeUndefined();
+    expect(molecule.bonds).toHaveLength(2);
+  });
+
+  it("gives a hydrogen back to ends that carry hydrogens", () => {
+    const { builder, ids } = chain(3);
+    const [first, , last] = ids as [number, number, number];
+    const filled = builder.fill().molecule;
+    const ring = connectAtoms(filled, first, last).molecule;
+
+    const { molecule, added } = removeBond(
+      ring,
+      bondBetween(ring, first, last)!.id,
+    );
+
+    expect(added).toHaveLength(2);
+    // Propane again
+    expect(elementCounts(molecule)).toEqual({ C: 3, H: 8 });
+    expect(freeSlots(molecule, first)).toBe(0);
+  });
+
+  it("refuses bonds that would split the molecule", () => {
+    const { builder, ids } = chain(2);
+    const bondId = bond(builder.molecule, ids[0]!, ids[1]!);
+
+    expect(checkRemoveBond(builder.molecule, bondId)).toEqual({
+      ok: false,
+      reason:
+        "Only bonds in a ring can be removed; this would split the molecule",
+    });
+    expect(() => removeBond(builder.molecule, bondId)).toThrow(EditError);
+  });
+
+  it("allows any bond in a ring, but not the bond to it", () => {
+    const { molecule, atomIds } = addRing(
+      new Builder("C").molecule,
+      1,
+      "cyclohexane",
+    );
+    const first = atomIds[0]!;
+    const ringBonds = molecule.bonds.filter((b) => b.a !== 1 && b.b !== 1);
+
+    expect(ringBonds).toHaveLength(6);
+    for (const ringBond of ringBonds) {
+      expect(checkRemoveBond(molecule, ringBond.id).ok).toBe(true);
+    }
+    expect(checkRemoveBond(molecule, bond(molecule, 1, first)).ok).toBe(false);
   });
 });
