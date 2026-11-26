@@ -1,11 +1,20 @@
-import { ELEMENTS, type ElementSymbol } from "./elements";
-import { removalFragments } from "./fragments";
+import {
+  allowedCharges,
+  chargeLabel,
+  ELEMENTS,
+  isAllowedCharge,
+  valenceFor,
+  type ElementSymbol,
+} from "./elements";
+import { pieceOf, removalFragments } from "./fragments";
 import {
   attachedHydrogens,
   bondBetween,
+  chargeOf,
   freeSlots,
   getAtom,
   getBond,
+  newAtom,
   otherAtom,
   type Atom,
   type AtomId,
@@ -15,7 +24,9 @@ import {
   type BondStereo,
   type Molecule,
   type Parity,
+  valenceOf,
   withBondStereo,
+  withCharge,
   withParity,
 } from "./molecule";
 import { RING_TEMPLATES, type RingKind } from "./rings";
@@ -53,7 +64,7 @@ class Draft {
 
   addAtom(element: ElementSymbol): AtomId {
     const id = this.nextId++;
-    this.atoms.push({ id, element });
+    this.atoms.push(newAtom(id, element));
     return id;
   }
 
@@ -63,9 +74,9 @@ class Draft {
     return id;
   }
 
-  setElement(id: AtomId, element: ElementSymbol) {
+  setElement(id: AtomId, element: ElementSymbol, charge = 0) {
     this.atoms = this.atoms.map((atom) =>
-      atom.id === id ? { ...atom, element } : atom,
+      atom.id === id ? withCharge({ ...atom, element }, charge) : atom,
     );
   }
 
@@ -190,10 +201,9 @@ export function removeAtom(
     if (!kept) {
       throw new EditError(`Atom ${keepAtomId} is not in a remaining fragment`);
     }
+    // Only the atom's own piece loses the other side; separate ions stay
     const keptIds = new Set(kept);
-    removed = molecule.atoms
-      .map((atom) => atom.id)
-      .filter((id) => !keptIds.has(id));
+    removed = pieceOf(molecule, atomId).filter((id) => !keptIds.has(id));
   }
 
   const draft = new Draft(molecule);
@@ -214,6 +224,16 @@ function heavySlots(molecule: Molecule, atomId: AtomId) {
     .reduce((sum, bond) => sum + bond.order, 0);
 }
 
+/** A replaced atom keeps its charge if the new element allows it */
+function replacementCharge(
+  molecule: Molecule,
+  atomId: AtomId,
+  element: ElementSymbol,
+) {
+  const charge = chargeOf(getAtom(molecule, atomId));
+  return isAllowedCharge(element, charge) ? charge : 0;
+}
+
 /**
  * An atom can become another element if the new one has room for its bonds
  * to other heavy atoms. Hydrogens that no longer fit are removed.
@@ -224,10 +244,14 @@ export function checkReplaceAtom(
   element: ElementSymbol,
 ): Availability {
   const current = getAtom(molecule, atomId).element;
-  const { name, valence } = ELEMENTS[element];
+  const { name } = ELEMENTS[element];
   if (current === element) {
     return { ok: false, reason: `This is already ${name.toLowerCase()}` };
   }
+  const valence = valenceFor(
+    element,
+    replacementCharge(molecule, atomId, element),
+  );
   const needed = heavySlots(molecule, atomId);
   if (needed > valence) {
     const plural = valence === 1 ? "bond" : "bonds";
@@ -246,16 +270,101 @@ export function replaceAtom(
 ): { molecule: Molecule; removed: AtomId[] } {
   assertAvailable(checkReplaceAtom(molecule, atomId, element));
 
-  const room = ELEMENTS[element].valence - heavySlots(molecule, atomId);
+  const charge = replacementCharge(molecule, atomId, element);
+  const room = valenceFor(element, charge) - heavySlots(molecule, atomId);
   const removed = attachedHydrogens(molecule, atomId)
     .sort((a, b) => b - a) // newest first
     .slice(room);
 
   const draft = new Draft(molecule);
-  draft.setElement(atomId, element);
+  draft.setElement(atomId, element, charge);
   draft.removeAtoms(new Set(removed));
 
   return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Charges
+
+/**
+ * An atom's charge sets how many bonds it makes (see elements.ts). Lowering
+ * that removes hydrogens if needed, like raising a bond order; it's refused
+ * if its bonds to other heavy atoms would no longer fit.
+ */
+export function checkCharge(
+  molecule: Molecule,
+  atomId: AtomId,
+  charge: number,
+): Availability {
+  const { element } = getAtom(molecule, atomId);
+  const { name } = ELEMENTS[element];
+  if (!isAllowedCharge(element, charge)) {
+    const allowed = allowedCharges(element);
+    return {
+      ok: false,
+      reason:
+        allowed.length === 1
+          ? `${name} is always ${chargeLabel(allowed[0]!) || "uncharged"}`
+          : `${name} can't have a charge of ${chargeLabel(charge)}`,
+    };
+  }
+  const valence = valenceFor(element, charge);
+  const needed = heavySlots(molecule, atomId);
+  if (needed > valence) {
+    const label = chargeLabel(charge) || "uncharged";
+    const plural = valence === 1 ? "bond" : "bonds";
+    return {
+      ok: false,
+      reason: `${name} ${label} can only form ${valence} ${plural}; this atom needs ${needed}`,
+    };
+  }
+  return OK;
+}
+
+export function setCharge(
+  molecule: Molecule,
+  atomId: AtomId,
+  charge: number,
+): { molecule: Molecule; removed: AtomId[] } {
+  assertAvailable(checkCharge(molecule, atomId, charge));
+
+  const { element } = getAtom(molecule, atomId);
+  const room = valenceFor(element, charge) - heavySlots(molecule, atomId);
+  const removed = attachedHydrogens(molecule, atomId)
+    .sort((a, b) => b - a) // newest first
+    .slice(room);
+
+  const draft = new Draft(molecule);
+  draft.atoms = draft.atoms.map((atom) =>
+    atom.id === atomId ? withCharge(atom, charge) : atom,
+  );
+  draft.removeAtoms(new Set(removed));
+
+  return { molecule: draft.finish(), removed };
+}
+
+/**
+ * Adds an atom on its own, as a separate piece (e.g. a metal ion beside a
+ * molecule to make a salt). Metals get their fixed charge.
+ */
+export function addSeparateAtom(
+  molecule: Molecule,
+  element: ElementSymbol,
+  charge?: number,
+): { molecule: Molecule; atomId: AtomId } {
+  const draft = new Draft(molecule);
+  const atomId = draft.addAtom(element);
+  if (charge !== undefined) {
+    if (!isAllowedCharge(element, charge)) {
+      throw new EditError(
+        `${ELEMENTS[element].name} can't have a charge of ${chargeLabel(charge)}`,
+      );
+    }
+    draft.atoms = draft.atoms.map((atom) =>
+      atom.id === atomId ? withCharge(atom, charge) : atom,
+    );
+  }
+  return { molecule: draft.finish(), atomId };
 }
 
 // ---------------------------------------------------------------------------
@@ -429,7 +538,8 @@ export function checkBondOrder(
   const extra = order - bond.order;
 
   for (const end of [bond.a, bond.b]) {
-    const { name, valence } = ELEMENTS[getAtom(molecule, end).element];
+    const { name } = ELEMENTS[getAtom(molecule, end).element];
+    const valence = valenceOf(molecule, end);
 
     if (valence < order) {
       const plural = valence === 1 ? "bond" : "bonds";

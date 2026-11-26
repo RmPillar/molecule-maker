@@ -2,16 +2,30 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import type { Compound } from "../chem/pubchem";
 import { chemClient, pubchemClient } from "../chem/services";
-import type { Molecule } from "../core/molecule";
+import { withBondStereo, withParity, type Molecule } from "../core/molecule";
 import { compoundKey } from "../core/stereo";
 import { useMoleculeStore } from "./molecule";
 
 export type Lookup =
   | { readonly status: "idle" }
   | { readonly status: "loading" }
-  | { readonly status: "found"; readonly compound: Compound }
+  | {
+      readonly status: "found";
+      readonly compound: Compound;
+      /** Only found once the stereo was left out of the search */
+      readonly ignoringStereo?: boolean;
+    }
   | { readonly status: "not-found" }
   | { readonly status: "error"; readonly message: string };
+
+/** The molecule with its stereocentres and E/Z bonds unspecified */
+function withoutStereo(molecule: Molecule): Molecule {
+  return {
+    ...molecule,
+    atoms: molecule.atoms.map((atom) => withParity(atom, null)),
+    bonds: molecule.bonds.map((bond) => withBondStereo(bond, null)),
+  };
+}
 
 /** Wait for editing to pause before asking PubChem */
 export const LOOKUP_DELAY_MS = 500;
@@ -39,7 +53,19 @@ export const useLookupStore = defineStore("lookup", () => {
 
     try {
       const smiles = await chemClient().smiles(target);
-      const result = await pubchemClient().lookup(smiles, signal);
+      let result: Lookup = await pubchemClient().lookup(smiles, signal);
+      // PubChem often has a compound only without its stereo (a rare ion,
+      // say), which still gives it a name
+      const stereo =
+        target.atoms.some((atom) => atom.parity) ||
+        target.bonds.some((bond) => bond.stereo);
+      if (result.status === "not-found" && stereo) {
+        const flat = await chemClient().smiles(withoutStereo(target));
+        const retried = await pubchemClient().lookup(flat, signal);
+        if (retried.status === "found") {
+          result = { ...retried, ignoringStereo: true };
+        }
+      }
       if (token === request) {
         state.value = result;
       }

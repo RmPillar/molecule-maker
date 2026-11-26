@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 import { useDisplayStore } from "../stores/display";
 import { useInfoStore } from "../stores/info";
 import { useLookupStore } from "../stores/lookup";
+import FormulaText from "./FormulaText.vue";
 import StructureDrawing from "./StructureDrawing.vue";
 
 const info = useInfoStore();
@@ -85,13 +86,14 @@ onBeforeUnmount(() => {
         >
           {{ info.name }}
         </h2>
+        <!-- No name to give: the formula stands in, and leaves the row below -->
         <h2
           v-else
-          class="min-w-0 flex-1 text-lg leading-snug font-semibold text-zinc-400"
-          title="The built-in namer covers chains and single rings with common functional groups. Esters, amides, fused rings and some others aren't covered yet."
-          data-testid="molecule-name"
+          class="min-w-0 flex-1 text-lg leading-snug font-semibold tabular-nums"
+          title="No name found. The built-in namer covers chains and single rings with common functional groups, and PubChem doesn't know this molecule."
+          data-testid="formula"
         >
-          Name not available
+          <FormulaText />
         </h2>
         <span
           v-if="lookup.state.status === 'found'"
@@ -134,18 +136,19 @@ onBeforeUnmount(() => {
         {{ info.name }}
       </p>
       <p v-if="info.nameFromPubChem" class="text-xs text-zinc-500">
-        IUPAC name from PubChem
+        IUPAC name from PubChem{{
+          lookup.state.status === "found" && lookup.state.ignoringStereo
+            ? ", without stereo"
+            : ""
+        }}
       </p>
 
       <div class="mt-2 flex items-baseline gap-5 text-sm">
         <dl class="flex gap-5">
-          <div>
+          <div v-if="info.displayName || info.name">
             <dt class="sr-only">Formula</dt>
             <dd class="font-medium tabular-nums" data-testid="formula">
-              <template v-for="part in info.formula" :key="part.symbol">
-                {{ part.symbol
-                }}<sub v-if="part.count > 1">{{ part.count }}</sub>
-              </template>
+              <FormulaText />
             </dd>
           </div>
           <div>

@@ -95,7 +95,7 @@ export default class World {
   update() {
     // Follows the background while a theme change fades it
     this.experience.renderer.setBackground(sceneBackground());
-    this.view.update();
+    this.view.update(this.experience.camera.instance);
   }
 
   destroy() {

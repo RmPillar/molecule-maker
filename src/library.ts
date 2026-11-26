@@ -9,6 +9,7 @@ export const LIBRARY_GROUPS = [
   { id: "amino-acids", title: "Amino acids" },
   { id: "hormones", title: "Hormones and neurotransmitters" },
   { id: "dna", title: "DNA and RNA building blocks" },
+  { id: "ions", title: "Ions and salts" },
 ] as const;
 
 export type LibraryGroup = (typeof LIBRARY_GROUPS)[number]["id"];
@@ -238,6 +239,22 @@ export const LIBRARY: readonly LibraryEntry[] = [
     smiles: "CC1=CN(C(=O)NC1=O)[C@H]2C[C@@H]([C@H](O2)CO)O",
     blurb: "A DNA nucleoside: thymine joined to deoxyribose",
   },
+  {
+    id: "damp",
+    group: "dna",
+    title: "dAMP",
+    // Phosphate is written with P⁺–O⁻ rather than P=O, as the editor builds it
+    smiles: "C1[C@@H]([C@H](O[C@H]1N2C=NC3=C(N=CN=C32)N)CO[P+]([O-])(O)O)O",
+    blurb: "A DNA nucleotide: adenine, deoxyribose and a phosphate",
+  },
+  {
+    id: "atp",
+    group: "dna",
+    title: "ATP",
+    smiles:
+      "C1=NC(=C2C(=N1)N(C=N2)[C@H]3[C@@H]([C@@H]([C@H](O3)CO[P+]([O-])(O)O[P+]([O-])(O)O[P+]([O-])(O)O)O)O)N",
+    blurb: "The cell's energy currency, with three phosphates",
+  },
   // More from around the house, the kitchen and the body, with their
   // natural stereochemistry where they have one (cis oleic acid, (S)-
   // nicotine…). No charges yet: amino acids are in their neutral form.
@@ -310,6 +327,20 @@ export const LIBRARY: readonly LibraryEntry[] = [
     title: "Tetrafluoroethylene",
     smiles: "FC(F)=C(F)F",
     blurb: "The building block of Teflon",
+  },
+  {
+    id: "tnt",
+    group: "industry",
+    title: "TNT",
+    smiles: "CC1=C(C=C(C=C1[N+](=O)[O-])[N+](=O)[O-])[N+](=O)[O-]",
+    blurb: "A high explosive with three nitro groups",
+  },
+  {
+    id: "nitroglycerin",
+    group: "industry",
+    title: "Nitroglycerin",
+    smiles: "C(C(CO[N+](=O)[O-])O[N+](=O)[O-])O[N+](=O)[O-]",
+    blurb: "The explosive in dynamite, and a heart medicine",
   },
   {
     id: "caffeine",
@@ -606,5 +637,41 @@ export const LIBRARY: readonly LibraryEntry[] = [
     title: "GABA",
     smiles: "NCCCC(=O)O",
     blurb: "The brain's main calming messenger",
+  },
+  {
+    id: "sodium-chloride",
+    group: "ions",
+    title: "Sodium chloride",
+    smiles: "[Na+].[Cl-]",
+    blurb: "Table salt",
+  },
+  {
+    id: "sodium-acetate",
+    group: "ions",
+    title: "Sodium acetate",
+    smiles: "CC(=O)[O-].[Na+]",
+    blurb: "Hand warmers, and salt and vinegar flavouring",
+  },
+  {
+    id: "ammonium-chloride",
+    group: "ions",
+    title: "Ammonium chloride",
+    smiles: "[NH4+].[Cl-]",
+    blurb: "Gives salty liquorice its bite",
+  },
+  {
+    id: "calcium-carbonate",
+    group: "ions",
+    title: "Calcium carbonate",
+    smiles: "[Ca+2].[O-]C(=O)[O-]",
+    blurb: "Chalk, limestone and seashells",
+  },
+  {
+    id: "magnesium-sulfate",
+    group: "ions",
+    title: "Magnesium sulfate",
+    // S²⁺ with four O⁻, as the editor builds sulfate
+    smiles: "[Mg+2].[O-][S+2]([O-])([O-])[O-]",
+    blurb: "Epsom salts",
   },
 ];

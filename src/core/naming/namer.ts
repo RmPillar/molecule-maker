@@ -1,5 +1,7 @@
 import { getBond, type AtomId, type BondId, type Molecule } from "../molecule";
+import { connectedComponents } from "../fragments";
 import { Unsupported } from "./errors";
+import { ionicName } from "./ions";
 import { complexMultiplier, multiplier, stem } from "./numerals";
 import { Structure, type Ring, type SuffixKind } from "./structure";
 import {
@@ -14,7 +16,8 @@ import {
  * Systematic IUPAC (2013 recommendations) name for a molecule, treating
  * empty bond slots as hydrogens. Covers acyclic and monocyclic carbon
  * compounds with acids, nitriles, aldehydes, ketones, alcohols, thiols,
- * amines, ethers, sulfides and halogens. Returns null for anything else.
+ * amines, ethers, sulfides and halogens, their simple ions and salts (see
+ * ions.ts). Returns null for anything else.
  *
  * `stereo` gives the CIP labels of specified stereocentres and double bonds
  * (from the chemistry worker); they're cited in front, "(2R,3E)-…". One
@@ -28,8 +31,13 @@ export function iupacName(
   if (molecule.atoms.length === 0) {
     return null;
   }
+  const nameNeutral = (neutral: Molecule) =>
+    new Namer(new Structure(neutral), neutral, stereo).name();
   try {
-    return new Namer(new Structure(molecule), molecule, stereo).name();
+    const ionic =
+      molecule.atoms.some((atom) => atom.charge) ||
+      connectedComponents(molecule).length > 1;
+    return ionic ? ionicName(molecule, nameNeutral) : nameNeutral(molecule);
   } catch (error) {
     if (error instanceof Unsupported) {
       return null;

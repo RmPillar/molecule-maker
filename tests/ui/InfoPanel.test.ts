@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMolecule } from "../../src/core/molecule";
+import { Builder } from "../core/helpers";
 
 const diagram = vi.fn();
 vi.mock("../../src/chem/services", () => ({
@@ -38,6 +39,21 @@ describe("InfoPanel", () => {
     expect(wrapper.get('[data-testid="formula"]').text()).toBe("CH4");
     expect(wrapper.text()).toContain("16.04 g/mol");
     expect(wrapper.text()).toContain("4 empty slots are counted as hydrogen");
+  });
+
+  it("shows the formula as the heading when there's no name", () => {
+    // Methyl acetate: an ester, outside the namer, and PubChem hasn't answered
+    const b = new Builder("C");
+    const c2 = b.add(1);
+    b.add(b.add(c2, "O"));
+    b.order(c2, b.add(c2, "O"), 2);
+    useMoleculeStore().reset(b.molecule);
+    const wrapper = mount(InfoPanel);
+
+    expect(wrapper.find('[data-testid="molecule-name"]').exists()).toBe(false);
+    const formulas = wrapper.findAll('[data-testid="formula"]');
+    expect(formulas).toHaveLength(1);
+    expect(formulas[0]!.element.tagName).toBe("H2");
   });
 
   it("leads with a common name, with the IUPAC name beneath", async () => {

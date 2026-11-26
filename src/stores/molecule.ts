@@ -95,6 +95,20 @@ export const useMoleculeStore = defineStore("molecule", () => {
     return result.removed;
   }
 
+  /** Sets an atom's charge; hydrogens that no longer fit are removed */
+  function setCharge(atomId: AtomId, charge: number): AtomId[] {
+    const result = edits.setCharge(molecule.value, atomId, charge);
+    commit(result.molecule);
+    return result.removed;
+  }
+
+  /** Adds an atom or ion as a separate piece (e.g. Na⁺ to make a salt) */
+  function addSeparateAtom(element: ElementSymbol, charge?: number): AtomId {
+    const result = edits.addSeparateAtom(molecule.value, element, charge);
+    commit(result.molecule);
+    return result.atomId;
+  }
+
   /** Sets or clears a stereocentre's stored handedness */
   function setAtomParity(atomId: AtomId, parity: Parity | null) {
     commit(edits.setAtomParity(molecule.value, atomId, parity));
@@ -149,6 +163,8 @@ export const useMoleculeStore = defineStore("molecule", () => {
     replaceAtom,
     attach,
     connect,
+    setCharge,
+    addSeparateAtom,
     setAtomParity,
     setBondStereo,
     planRemoval,

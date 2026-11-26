@@ -32,12 +32,18 @@ import {
   screenDPR,
   screenSize,
   sin,
+  texture,
   time,
   vec2,
   vec4,
 } from "three/tsl";
-import { ELEMENT_ORDER, ELEMENTS, type ElementSymbol } from "../core/elements";
-import { elementColor, SCENE_COLORS, type ResolvedTheme } from "../theme";
+import { ALL_ELEMENTS, ELEMENTS, type ElementSymbol } from "../core/elements";
+import {
+  CHARGE_COLORS,
+  elementColor,
+  SCENE_COLORS,
+  type ResolvedTheme,
+} from "../theme";
 
 /** Ball radius for an element: hydrogen clearly small, halogens clearly large */
 export function displayRadius(element: ElementSymbol): number {
@@ -52,8 +58,12 @@ type ColorUniform = ReturnType<typeof colorUniform>;
 const palette = {
   background: colorUniform(SCENE_COLORS.light.background),
   bond: colorUniform(SCENE_COLORS.light.bond),
+  positive: colorUniform(CHARGE_COLORS.light.positive),
+  negative: colorUniform(CHARGE_COLORS.light.negative),
+  positiveOutline: colorUniform(CHARGE_COLORS.light.positiveOutline),
+  negativeOutline: colorUniform(CHARGE_COLORS.light.negativeOutline),
   elements: Object.fromEntries(
-    ELEMENT_ORDER.map((symbol) => [
+    ALL_ELEMENTS.map((symbol) => [
       symbol,
       colorUniform(elementColor(symbol, "light")),
     ]),
@@ -68,7 +78,11 @@ export function applyTheme(theme: ResolvedTheme, duration: number) {
   const targets: [THREE.Color, number][] = [
     [palette.background.value, SCENE_COLORS[theme].background],
     [palette.bond.value, SCENE_COLORS[theme].bond],
-    ...ELEMENT_ORDER.map(
+    [palette.positive.value, CHARGE_COLORS[theme].positive],
+    [palette.negative.value, CHARGE_COLORS[theme].negative],
+    [palette.positiveOutline.value, CHARGE_COLORS[theme].positiveOutline],
+    [palette.negativeOutline.value, CHARGE_COLORS[theme].negativeOutline],
+    ...ALL_ELEMENTS.map(
       (symbol) =>
         [palette.elements[symbol].value, elementColor(symbol, theme)] as [
           THREE.Color,
@@ -184,9 +198,9 @@ function shading(
 }
 
 /** An outline colour that fades to blue by the object's highlight amount */
-const outlineColour = (hex: number, highlightable: boolean) =>
+const outlineColour = (hex: number | ColorUniform, highlightable: boolean) =>
   mix(
-    color(hex),
+    typeof hex === "number" ? color(hex) : hex,
     color(HIGHLIGHT_OUTLINE_COLOR),
     highlightAmount.mul(float(highlightable ? 1 : 0)),
   );
@@ -227,7 +241,7 @@ function atomSurface(
     state = "normal",
     highlightable = false,
     outline = OUTLINE_COLOR,
-  }: SurfaceOptions & { outline?: number },
+  }: SurfaceOptions & { outline?: number | ColorUniform },
 ) {
   const { base, glow } = shading(baseColor, { tint, state, highlightable });
   const material = toonMaterial();
@@ -339,11 +353,54 @@ function outlineMaterial(hex: number, pixels: number, highlightable: boolean) {
  */
 export class Materials {
   private cache = new Map<string, THREE.Material>();
+  private textures = new Map<string, THREE.CanvasTexture>();
 
-  atom(element: ElementSymbol) {
-    return this.get(`atom:${element}`, () =>
-      atomSurface(palette.elements[element], { highlightable: true }),
+  /** An atom; a charged one has its outline tinted blue (+) or red (−) */
+  atom(element: ElementSymbol, charge = 0) {
+    const sign = Math.sign(charge);
+    return this.get(`atom:${element}:${sign}`, () =>
+      atomSurface(palette.elements[element], {
+        highlightable: true,
+        outline:
+          sign > 0
+            ? palette.positiveOutline
+            : sign < 0
+              ? palette.negativeOutline
+              : OUTLINE_COLOR,
+      }),
     );
+  }
+
+  /**
+   * A charge badge ("+", "2−"): a flat pill in the charge's colour with a
+   * white label and the usual dark outline, a constant `BADGE_PX` tall on
+   * screen. Its sprite's scale grows it in and out.
+   */
+  badge(label: string): THREE.SpriteNodeMaterial {
+    return this.get(`badge:${label}`, () => {
+      const { canvas, aspect } = badgeCanvas(label);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.NoColorSpace;
+      this.textures.set(label, map);
+
+      const material = new THREE.SpriteNodeMaterial({ transparent: true });
+      material.sizeAttenuation = false;
+      // Screen pixels → view-space size, undoing the projection
+      material.scaleNode = vec2(BADGE_PX * aspect, BADGE_PX)
+        .mul(2)
+        .mul(screenDPR)
+        .div(screenSize.y.mul(cameraProjectionMatrix.mul(vec4(0, 1, 0, 0)).y));
+      const sample = texture(map);
+      const fill = label.includes("+") ? palette.positive : palette.negative;
+      // Red channel: the pill inside its outline; green: the label
+      material.colorNode = mix(
+        mix(color(OUTLINE_COLOR), fill, sample.r),
+        color(0xffffff),
+        sample.g,
+      );
+      material.opacityNode = sample.a;
+      return material;
+    }) as THREE.SpriteNodeMaterial;
   }
 
   get bond() {
@@ -392,7 +449,11 @@ export class Materials {
     for (const material of this.cache.values()) {
       material.dispose();
     }
+    for (const map of this.textures.values()) {
+      map.dispose();
+    }
     this.cache.clear();
+    this.textures.clear();
   }
 
   private get(key: string, create: () => THREE.Material): THREE.Material {
@@ -402,6 +463,54 @@ export class Materials {
     }
     return material;
   }
+}
+
+/** Charge badge height in CSS pixels */
+export const BADGE_PX = 19;
+
+/**
+ * Draws a badge's shape as a mask: alpha is the whole pill, red the part
+ * inside its outline, green the label. Colours are applied in the shader so
+ * they can follow the theme.
+ */
+function badgeCanvas(label: string) {
+  const height = 64;
+  const border = 6;
+  const font = `800 ${label.length > 1 ? 44 : 60}px system-ui, sans-serif`;
+  const measure = document.createElement("canvas").getContext("2d")!;
+  measure.font = font;
+  const width = Math.max(
+    height,
+    Math.ceil(measure.measureText(label).width + height * 0.55),
+  );
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  const pill = (inset: number) => {
+    ctx.beginPath();
+    ctx.roundRect(
+      inset,
+      inset,
+      width - inset * 2,
+      height - inset * 2,
+      (height - inset * 2) / 2,
+    );
+    ctx.fill();
+  };
+  ctx.fillStyle = "rgb(0, 0, 0)";
+  pill(0);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = "rgb(255, 0, 0)";
+  pill(border);
+  ctx.fillStyle = "rgb(0, 255, 0)";
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  // Optically centred: minus signs and digits sit a touch high otherwise
+  ctx.fillText(label, width / 2, height / 2 + 3);
+  return { canvas, aspect: width / height };
 }
 
 export const fragmentColor = (index: number) =>

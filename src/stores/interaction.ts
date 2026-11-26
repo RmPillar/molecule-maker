@@ -303,6 +303,14 @@ export const useInteractionStore = defineStore("interaction", () => {
     }
   }
 
+  /** From an atom's menu: sets its charge (the menu stays open) */
+  function setCharge(charge: number) {
+    const current = state.value;
+    if (current.kind === "atom") {
+      molecule.setCharge(current.atomId, charge);
+    }
+  }
+
   /** From an atom's menu: makes its stereocentre R, S or unspecified */
   function setCentreStereo(label: CentreLabel | null) {
     if (state.value.kind === "atom") {
@@ -380,6 +388,7 @@ export const useInteractionStore = defineStore("interaction", () => {
     keep,
     startAttach,
     startConnect,
+    setCharge,
     setCentreStereo,
     setBondStereoLabel,
     setBondOrder,

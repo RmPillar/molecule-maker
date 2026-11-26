@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
 import { chemClient } from "../chem/services";
 import { fillHydrogens } from "../core/edits";
+import type { ElementSymbol } from "../core/elements";
 import type { AtomId, Molecule } from "../core/molecule";
 import type { LibraryEntry } from "../library";
 import type { Origin, SavedMolecule } from "../persistence";
@@ -80,6 +81,20 @@ export const useLibraryStore = defineStore("library", () => {
     }
   }
 
+  /**
+   * Adds an atom or ion on its own beside the molecule (one undo step), or
+   * starts a molecule with it when there's nothing yet
+   */
+  function addSeparate(element: ElementSymbol, charge: number) {
+    close();
+    interaction.cancel();
+    const starting = molecule.isEmpty;
+    molecule.addSeparateAtom(element, charge);
+    if (starting) {
+      session.track({ kind: "new" });
+    }
+  }
+
   /** Shows the browser's file picker */
   function pickFile() {
     pickMoleculeFile((file) => void openFile(file));
@@ -111,6 +126,7 @@ export const useLibraryStore = defineStore("library", () => {
     pickSaved,
     openFile,
     pickFile,
+    addSeparate,
     open,
     openForAttach,
     close,

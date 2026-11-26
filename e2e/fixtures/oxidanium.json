@@ -1,0 +1,53 @@
+{
+  "format": "molecule-maker",
+  "version": 3,
+  "savedAt": "2026-11-26T16:00:37.512Z",
+  "molecule": {
+    "atoms": [
+      { "id": 227, "element": "C" },
+      { "id": 228, "element": "C" },
+      { "id": 229, "element": "N" },
+      { "id": 230, "element": "C" },
+      { "id": 231, "element": "N" },
+      { "id": 232, "element": "C" },
+      { "id": 233, "element": "C", "parity": "ccw" },
+      { "id": 234, "element": "C" },
+      { "id": 235, "element": "O" },
+      { "id": 236, "element": "O", "charge": 1 },
+      { "id": 237, "element": "N" },
+      { "id": 238, "element": "H" },
+      { "id": 239, "element": "H" },
+      { "id": 240, "element": "H" },
+      { "id": 241, "element": "H" },
+      { "id": 242, "element": "H" },
+      { "id": 243, "element": "H" },
+      { "id": 245, "element": "H" },
+      { "id": 246, "element": "H" },
+      { "id": 267, "element": "H" },
+      { "id": 269, "element": "H" }
+    ],
+    "bonds": [
+      { "id": 247, "a": 227, "b": 228, "order": 2 },
+      { "id": 248, "a": 228, "b": 229, "order": 1 },
+      { "id": 249, "a": 229, "b": 230, "order": 1 },
+      { "id": 250, "a": 230, "b": 231, "order": 2 },
+      { "id": 251, "a": 227, "b": 231, "order": 1 },
+      { "id": 252, "a": 228, "b": 232, "order": 1 },
+      { "id": 253, "a": 232, "b": 233, "order": 1 },
+      { "id": 254, "a": 233, "b": 234, "order": 1 },
+      { "id": 255, "a": 234, "b": 235, "order": 2 },
+      { "id": 256, "a": 234, "b": 236, "order": 1 },
+      { "id": 257, "a": 233, "b": 237, "order": 1 },
+      { "id": 258, "a": 227, "b": 238, "order": 1 },
+      { "id": 259, "a": 229, "b": 239, "order": 1 },
+      { "id": 260, "a": 230, "b": 240, "order": 1 },
+      { "id": 261, "a": 232, "b": 241, "order": 1 },
+      { "id": 262, "a": 232, "b": 242, "order": 1 },
+      { "id": 263, "a": 233, "b": 243, "order": 1 },
+      { "id": 265, "a": 237, "b": 245, "order": 1 },
+      { "id": 266, "a": 237, "b": 246, "order": 1 },
+      { "id": 268, "a": 236, "b": 267, "order": 1 },
+      { "id": 270, "a": 236, "b": 269, "order": 1 }
+    ]
+  }
+}

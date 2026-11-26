@@ -1,6 +1,7 @@
 import { connectedComponents } from "./fragments";
 import {
   bondsOf,
+  chargeOf,
   freeSlots,
   getAtom,
   otherAtom,
@@ -30,18 +31,25 @@ export interface SmilesOptions {
  * SMILES for the molecule's non-hydrogen atoms, each written as a bracket
  * atom with its hydrogen count (explicit hydrogens and empty slots alike)
  * and an atom map number of its index + 1, so atoms can be matched back.
- * Stereocentres get @/@@ and stereo double bonds / and \\.
- *
- * Molecules made only of hydrogen aren't covered (they have no stereo);
- * callers handle those separately.
+ * Stereocentres get @/@@ and stereo double bonds / and \\, and charged
+ * atoms their charge. Separate pieces (ions in a salt) are joined by ".".
+ * A piece made only of hydrogen (H⁺, H⁻, H₂) is written atom by atom.
  */
 export function writeSmiles(
   molecule: Molecule,
   options: SmilesOptions = {},
 ): string {
   const index = new Map(molecule.atoms.map((atom, i) => [atom.id, i]));
-  const isHeavy = (id: AtomId) =>
-    id !== IMPLICIT_H && getAtom(molecule, id).element !== "H";
+  const pieces = connectedComponents(molecule);
+  // Hydrogens are folded into their atom's count, unless the piece has
+  // nothing else to hold them
+  const written = new Set(
+    pieces.flatMap((piece) => {
+      const heavy = piece.filter((id) => getAtom(molecule, id).element !== "H");
+      return heavy.length > 0 ? heavy : piece;
+    }),
+  );
+  const isHeavy = (id: AtomId) => id !== IMPLICIT_H && written.has(id);
   const heavyBonds = (id: AtomId) =>
     bondsOf(molecule, id).filter((bond) => isHeavy(otherAtom(bond, id)));
   const hydrogens = (id: AtomId) =>
@@ -73,7 +81,7 @@ export function writeSmiles(
   const children = new Map<AtomId, AtomId[]>();
   const ringBonds: Bond[] = [];
   const order: AtomId[][] = [];
-  for (const piece of connectedComponents(molecule)) {
+  for (const piece of pieces) {
     const start = piece.filter(isHeavy).sort((a, b) => a - b)[0];
     if (start === undefined) {
       continue;
@@ -242,7 +250,7 @@ export function writeSmiles(
     }
 
     const hText = h === 0 ? "" : h === 1 ? "H" : `H${h}`;
-    let text = `[${atom.element}${chirality}${hText}:${index.get(id)! + 1}]${rings}`;
+    let text = `[${atom.element}${chirality}${hText}${chargeText(chargeOf(atom))}:${index.get(id)! + 1}]${rings}`;
     kids.forEach((child, i) => {
       const bond = heavyBonds(id).find((b) => otherAtom(b, id) === child)!;
       const branch = bondSymbol(bond) + write(child);
@@ -252,6 +260,15 @@ export function writeSmiles(
   };
 
   return order.map((visit) => write(visit[0]!)).join(".");
+}
+
+/** "+", "-", "+2", "-2"; empty for 0 */
+function chargeText(charge: number): string {
+  if (charge === 0) {
+    return "";
+  }
+  const sign = charge > 0 ? "+" : "-";
+  return Math.abs(charge) === 1 ? sign : `${sign}${Math.abs(charge)}`;
 }
 
 function withAtom(

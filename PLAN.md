@@ -61,8 +61,8 @@ into the UI store, which opens the right Vue menu at the cursor position.
 
 ## Chemistry rules
 
-**Elements and bond slots:** C 4, H 1, O 2, N 3, S 2, P 3, F/Cl/Br/I 1. No charges, ions or expanded
-valence in v1.
+**Elements and bond slots:** C 4, H 1, O 2, N 3, S 2, P 3, F/Cl/Br/I 1. Charges change these (phase
+11); there's no expanded valence.
 
 - A bond of order *n* uses *n* slots on both atoms.
 - **Add menu:** an element is greyed out if the selected atom has no free slot. Rings are also listed
@@ -295,6 +295,7 @@ Ca²⁺, no bonds).
 | N, P | −1, 0, +1 | 2, 3, 4 |
 | O, S | −2, −1, 0, +1 | 0, 1, 2, 3 |
 | Halogens | −1, 0 | 0, 1 |
+| S (also) | +2 | 4 |
 | H | −1, 0, +1 | 0, 1, 0 |
 | Na, K, Mg, Ca | +1, +1, +2, +2 (fixed) | 0 |
 
@@ -406,7 +407,7 @@ atropisomers and stereo on rings beyond what R/S at each centre expresses stay o
 - **Theme (light/dark/auto):** "Auto" (the default) follows `prefers-color-scheme` live. Changing theme fades everything over 0.4s: scene colours (background, bonds, each element) are shared TSL uniforms tweened by GSAP, and the page cross-fades via a temporary `theme-changing` class. Dark uses a mid-dark grey canvas (`#3a3a40`) and a brighter atom palette (grey carbon, brighter N/O/Cl/Br/I) from `src/theme.ts`; menu swatches use the same palette. The UI is written light-on-dark; the light theme mirrors the Tailwind palettes it uses (zinc, red, amber, sky, emerald; white overlays become black) in `style.css`, so panels become white with dark text without per-component variants. Menus and panels have a 1px border (atom-outline dark on light, mid grey on dark).
 - **Replace atom:** keeps the atom's id and bonds. Allowed when the new element has room for the bonds to non-hydrogen neighbours; hydrogens that no longer fit are removed (newest first), like changing a bond order.
 - **My molecules and attaching:** The toolbar's Save button opens a menu: "Save to My molecules" (⌘S) or "Download file" (⇧⌘S, a .molecule.json; downloading alone doesn't add to the list). My molecules is kept in localStorage (newest first; saving the same structure again moves it to the top; capped at 100). The library dialog ("Open a molecule", from the toolbar's Library button or ⌘O) is the one place to open things: My molecules, the starter library, and "Open a file…" in its header. There's no separate Open button. "Attach a molecule…" in an atom's menu opens it for attaching: the pick is renumbered past the current ids, shown beside the molecule (tinted; atoms that can't bond dimmed), and the user clicks which of its atoms bonds on. An atom can bond if it has a free slot or a hydrogen to give up. With only one possible atom it attaches straight away. The whole attach is one undo step.
-- **Biological starter molecules:** the library is grouped (everyday, sugars, amino acids, DNA and RNA building blocks). Sugars, amino acids, the five nucleobases and thymidine are included without stereochemistry (glucose rather than D-glucose). Full nucleotides aren't: phosphorus only makes three bonds here, so phosphate can't be built. The local namer names the amino acids; ring sugars, bases and tryptophan get PubChem's name.
+- **Biological starter molecules:** the library is grouped (everyday, sugars, amino acids, DNA and RNA building blocks). Sugars, amino acids, the five nucleobases and thymidine are included without stereochemistry (glucose rather than D-glucose). Nucleotides (dAMP, ATP) arrived with charges in phase 11, their phosphates written P⁺–O⁻. The local namer names the amino acids; ring sugars, bases and tryptophan get PubChem's name.
 - **Fused rings in the simple layout:** rings are the smallest set of smallest rings (shortest cycle through each bond, kept smallest-first if independent over GF(2)). A ring sharing a bond with one already placed is drawn as a polygon on the far side of that bond, sized to it, in the same plane, so indole and purines draw flat and joined. Fused rings still can't be *built* in the editor; they arrive from the library or a file.
 - **Naming saved molecules:** "Save to My molecules" (⌘S) opens a dialog with a name (pre-filled with the IUPAC name, or the formula) and an optional description. Saving a structure that's already saved starts from its details and updates that entry. Each card in My molecules has an edit button for the same dialog. Descriptions are stored with the entry; older entries read back with none. Dialogs fade with opacity (not autoAlpha) so they can take focus as soon as they mount.
 - **Aromatic rings:** six-membered C/N rings whose bonds alternate single/double (benzene, phenyl, pyridine-like; `core/aromatic.ts`) are drawn with single-strand bonds and a circle inside for the delocalised electrons, instead of one Kekulé structure's double bonds. The molecule itself still stores the alternating orders (naming, PubChem, conformers and bond editing are unchanged); the bond menu notes when a bond is part of such a ring. Five-membered rings like pyrrole don't alternate, so they keep their double bonds.
@@ -428,3 +429,14 @@ atropisomers and stereo on rings beyond what R/S at each centre expresses stay o
   - Known limits:
     - A ring-fusion CH with an implied hydrogen can't show its hand in simple mode (realistic mode and the 2D diagram do).
     - Stereo in a substituent gives no local name (PubChem's is shown).
+- **Ions and salts (phase 11, done):** as planned, with these choices:
+  - S also takes +2 (four bonds), which sulfate needs (S²⁺ with four O⁻); the planned table stopped at +1.
+  - Replacing an atom keeps its charge if the new element allows it, otherwise it becomes neutral. Lowering an atom's bonds by charging it removes hydrogens the same way replacing does (the newest are kept).
+  - Removing an atom only splits its own piece; other pieces (separate ions) are never offered as sides or removed.
+  - "Add separate atom or ion" is a section of the library dialog (open mode only, hidden while searching): Na⁺, K⁺, Mg²⁺, Ca²⁺, F⁻, Cl⁻, Br⁻, I⁻ and any neutral bonding element. Metals aren't in the add/replace grids since they never bond.
+  - Layouts: `core/layout/pieces.ts` places pieces rigidly for both modes. Each charged piece's own charged atom goes 2.8 Å from an oppositely charged atom (counter-ions shared out), turned to face away and in the direction with the most room (the fixed partner distance doesn't count towards room); neutral or unpartnered pieces go beside along +X.
+  - Realistic mode builds each piece's conformer separately. MMFF94 has no parameters for some charged atoms (carbonate's oxygens, S²⁺), so the generator's unminimised geometry is used when it throws.
+  - PubChem: the lookup SMILES turns P⁺–O⁻ and S⁺–O⁻ into P=O and S=O (how PubChem records phosphates, sulfates and DMSO); nitro keeps its charges.
+  - Formula: Hill order over everything whenever there's carbon (C₂H₃NaO₂, CCaO₃, as PubChem writes them). Carbon-free salts are written ion by ion, cations first, each ion central atom first (NaCl, MgSO₄, NH₄Cl, CaCl₂, NaOH); several of a many-atom ion would need brackets, so those fall back to Hill. The net charge is a superscript; saved names use Unicode superscripts (C₂H₃O₂⁻ as "C2H3O2⁻").
+  - Naming (`core/naming/ions.ts`): carboxylates follow the namer's retained names, so it's "acetate" and "sodium acetate", not "ethanoate" (consistent with "acetic acid"). Anions and cations are only named when every principal group carries the charge; salts list each distinct ion once ("calcium chloride"). Carbonate, sulfate, nitro, phosphate, zwitterions and quaternary ammonium return null (PubChem's name shows).
+  - Display: charged atoms' outlines take a deeper (light) or paler (dark) blue/red than the badge fill, so N⁺ and O⁻ keep a visible edge. Badges are sprites with a canvas-drawn mask (pill, inner fill, label in separate channels) coloured in the shader from theme uniforms; 19 px tall via the projection, placed at 0.8 × the radius up the ball and at its front so their own atom doesn't hide them.

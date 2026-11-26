@@ -2,7 +2,9 @@ import { defineStore } from "pinia";
 import { computed, shallowRef, watch } from "vue";
 import type { StructureDiagram } from "../chem/chemistry";
 import { chemClient } from "../chem/services";
+import { chargeLabel } from "../core/elements";
 import { molarMass, molecularFormula } from "../core/formula";
+import { netCharge } from "../core/molecule";
 import { fillableSlots } from "../core/menus";
 import { structureKey } from "../core/serialise";
 import { compoundKey } from "../core/stereo";
@@ -71,9 +73,7 @@ export const useInfoStore = defineStore("info", () => {
    */
   const displayName = computed(() => {
     const key = structureKey(molecule.molecule);
-    const entry = saved.molecules.find(
-      (s) => structureKey(s.molecule) === key,
-    );
+    const entry = saved.molecules.find((s) => structureKey(s.molecule) === key);
     // Saving without a name stores the formula, which isn't a chosen name
     if (entry && entry.name !== entry.formula) {
       return entry.name;
@@ -88,6 +88,8 @@ export const useInfoStore = defineStore("info", () => {
       : title;
   });
   const formula = computed(() => molecularFormula(molecule.molecule));
+  /** Net charge as a superscript label ("−", "2+"), empty when neutral */
+  const charge = computed(() => chargeLabel(netCharge(molecule.molecule)));
   const mass = computed(() => molarMass(molecule.molecule));
   const emptySlots = computed(() => fillableSlots(molecule.molecule));
 
@@ -121,6 +123,7 @@ export const useInfoStore = defineStore("info", () => {
     localName,
     nameFromPubChem,
     formula,
+    charge,
     mass,
     emptySlots,
     diagram,

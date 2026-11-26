@@ -115,4 +115,38 @@ describe("lookup store", () => {
     await vi.runAllTimersAsync();
     expect(store.state).toEqual(ETHANOL);
   });
+
+  it("searches again without stereo when the exact compound isn't found", async () => {
+    const molecule = useMoleculeStore();
+    const store = useLookupStore();
+    molecule.reset(createMolecule("C"));
+    molecule.reset({
+      ...molecule.molecule,
+      atoms: molecule.molecule.atoms.map((atom) =>
+        atom.element === "C" ? { ...atom, parity: "cw" as const } : atom,
+      ),
+    });
+    smiles.mockImplementation(async (target) =>
+      target.atoms.some((atom: { parity?: string }) => atom.parity)
+        ? "[C@H]"
+        : "C",
+    );
+    lookup.mockImplementation(async (s: string) =>
+      s === "C" ? ETHANOL : { status: "not-found" },
+    );
+    await vi.runAllTimersAsync();
+
+    expect(lookup.mock.calls.map(([s]) => s)).toEqual(["[C@H]", "C"]);
+    expect(store.state).toEqual({ ...ETHANOL, ignoringStereo: true });
+  });
+
+  it("doesn't search again for a molecule without stereo", async () => {
+    const store = useLookupStore();
+    useMoleculeStore().reset(createMolecule("C"));
+    lookup.mockResolvedValue({ status: "not-found" });
+    await vi.runAllTimersAsync();
+
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(store.state.status).toBe("not-found");
+  });
 });

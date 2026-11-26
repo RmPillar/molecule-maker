@@ -58,6 +58,10 @@ export class Structure {
 
   constructor(molecule: Molecule) {
     for (const atom of molecule.atoms) {
+      // Ions are named from their neutral form (see ions.ts)
+      if (atom.charge) {
+        throw new Unsupported("Charged atom");
+      }
       if (atom.element !== "H") {
         this.atoms.push(atom.id);
         this.elements.set(atom.id, atom.element);

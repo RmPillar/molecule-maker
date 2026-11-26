@@ -82,3 +82,30 @@ test("offers a retry when PubChem can't be reached", async ({ page }) => {
   await lookup.getByRole("button", { name: "Retry" }).click();
   await expect(lookup).toContainText("Not in PubChem");
 });
+
+test("names a compound PubChem only knows without its stereo", async ({
+  page,
+}) => {
+  // Histidine with its acid's OH protonated, with the (S) centre set
+  await open(page, "/", {
+    "NC(Cc1cnc[nH]1)C([OH2+])=O": {
+      cid: 3723250,
+      title: "[2-amino-3-(1H-imidazol-5-yl)propanoyl]oxidanium",
+      iupacName: "[2-amino-3-(1H-imidazol-5-yl)propanoyl]oxidanium",
+    },
+  });
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const choosing = page.waitForEvent("filechooser");
+  await page
+    .getByTestId("library-dialog")
+    .getByRole("button", { name: "Open a file…" })
+    .click();
+  await (await choosing).setFiles("e2e/fixtures/oxidanium.json");
+
+  await expect(page.getByTestId("molecule-name")).toHaveText(
+    "[2-amino-3-(1H-imidazol-5-yl)propanoyl]oxidanium",
+  );
+  await expect(page.getByTestId("info-panel")).toContainText(
+    "IUPAC name from PubChem, without stereo",
+  );
+});

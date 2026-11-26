@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as OCL from "openchemlib";
 import {
   canonicalSmiles,
+  expandValence,
   moleculeFromSmiles,
   stereoAnalysis,
 } from "../src/chem/chemistry";
@@ -126,6 +127,18 @@ const EXPECTED: Record<string, [name: string | null, formula: string]> = {
   styrene: ["ethenylbenzene", "C8H8"],
   "vinyl-chloride": ["chloroethene", "C2H3Cl"],
   tetrafluoroethylene: ["1,1,2,2-tetrafluoroethene", "C2F4"],
+  // Nitro groups and phosphates are charge-separated, which the local namer
+  // leaves to PubChem
+  tnt: [null, "C7H5N3O6"],
+  nitroglycerin: [null, "C3H5N3O9"],
+  damp: [null, "C10H14N5O6P"],
+  atp: [null, "C10H16N5O13P3"],
+  "sodium-chloride": ["sodium chloride", "NaCl"],
+  "sodium-acetate": ["sodium acetate", "C2H3NaO2"],
+  "ammonium-chloride": ["ammonium chloride", "NH4Cl"],
+  // Carbonic acid and sulfuric acid aren't in the namer's scope
+  "calcium-carbonate": [null, "CCaO3"],
+  "magnesium-sulfate": [null, "MgSO4"],
 };
 
 describe("library", () => {
@@ -149,9 +162,10 @@ describe("library", () => {
     expect(formatFormula(molecularFormula(molecule))).toBe(formula);
     // Stereo included: read from the SMILES, kept through Fill H, written
     // back out by our own SMILES writer
-    expect(canonicalSmiles(OCL, molecule)).toBe(
-      OCL.Molecule.fromSmiles(entry.smiles).toIsomericSmiles(),
-    );
+    // (PubChem's form, with P=O and S=O for separated charges)
+    const expected = OCL.Molecule.fromSmiles(entry.smiles);
+    expandValence(OCL, expected);
+    expect(canonicalSmiles(OCL, molecule)).toBe(expected.toIsomericSmiles());
   });
 
   it.each(LIBRARY)("$title has a clean simple layout", (entry) => {

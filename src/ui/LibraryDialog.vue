@@ -8,6 +8,7 @@ import { useMoleculeStore } from "../stores/molecule";
 import { useSavedStore } from "../stores/saved";
 import LibraryList from "./LibraryList.vue";
 import SavedList from "./SavedList.vue";
+import SeparateAtomPicker from "./SeparateAtomPicker.vue";
 import { matchesName } from "./search";
 
 const library = useLibraryStore();
@@ -150,6 +151,21 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
           data-testid="library-search"
         />
       </div>
+
+      <section
+        v-if="!searching && library.purpose.kind === 'load'"
+        class="mb-5"
+        data-testid="separate-section"
+      >
+        <h3 class="text-sm font-medium text-zinc-300">
+          Add separate atom or ion
+        </h3>
+        <p class="mb-2 text-xs text-zinc-500">
+          Placed beside the molecule without a bond, e.g. sodium to make a salt.
+          Set any atom's charge from its menu.
+        </p>
+        <SeparateAtomPicker @pick="library.addSeparate" />
+      </section>
 
       <section v-if="!searching || savedMatches > 0" class="mb-5">
         <h3 class="mb-2 text-sm font-medium text-zinc-300">My molecules</h3>

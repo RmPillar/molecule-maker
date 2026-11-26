@@ -1,10 +1,11 @@
 import * as THREE from "three/webgpu";
 import gsap from "gsap";
 import { aromaticRings } from "../core/aromatic";
-import type { ElementSymbol } from "../core/elements";
+import { chargeLabel, type ElementSymbol } from "../core/elements";
 import type { Layout } from "../core/layout/layout";
 import type { Vec3 } from "../core/layout/vec";
 import {
+  chargeOf,
   neighbours,
   type AtomId,
   type Bond,
@@ -34,6 +35,10 @@ const POP_DURATION = 0.35;
 interface AtomVisual {
   readonly mesh: THREE.Mesh;
   readonly element: ElementSymbol;
+  /** Changes in place when only the charge is edited */
+  charge: number;
+  /** "+", "2−" pinned to the atom's upper edge when it's charged */
+  badge: THREE.Sprite | null;
   /** Animated centre; tweened by GSAP, read every frame */
   readonly position: { x: number; y: number; z: number };
   /** 0 → 1 while popping in, 1 → 0 while being removed */
@@ -67,6 +72,8 @@ const RING_CIRCLE_SCALE = 0.58;
 const RING_CIRCLE_TUBE = SINGLE_RADIUS * 0.8;
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** How far up the ball its badge sits, as a fraction of its radius */
+const BADGE_RISE = 0.8;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const sphere = new THREE.SphereGeometry(1, 40, 24);
 // Unit cylinder along +Y, centred on the origin
@@ -95,6 +102,8 @@ export default class MoleculeView {
   private end = new THREE.Vector3();
   private direction = new THREE.Vector3();
   private normal = new THREE.Vector3();
+  private cameraUp = new THREE.Vector3();
+  private towardCamera = new THREE.Vector3();
 
   /**
    * Updates meshes to match `molecule` placed at `layout`. `duration`
@@ -125,6 +134,10 @@ export default class MoleculeView {
       const existing = this.atoms.get(atom.id);
 
       if (existing && existing.element === atom.element) {
+        if (existing.charge !== chargeOf(atom)) {
+          existing.charge = chargeOf(atom);
+          this.updateBadge(existing);
+        }
         gsap.killTweensOf(existing.position);
         gsap.to(existing.position, {
           ...target,
@@ -144,7 +157,12 @@ export default class MoleculeView {
       const origin = animate
         ? (replacedAt ?? this.spawnPoint(molecule, atom.id, onScreen))
         : undefined;
-      const visual = this.createAtom(atom.id, atom.element, origin ?? target);
+      const visual = this.createAtom(
+        atom.id,
+        atom.element,
+        chargeOf(atom),
+        origin ?? target,
+      );
       this.atoms.set(atom.id, visual);
 
       if (animate) {
@@ -190,9 +208,16 @@ export default class MoleculeView {
     this.refreshHighlight();
   }
 
-  /** Per-frame: apply animated atom positions and re-fit bonds to them */
-  update() {
+  /**
+   * Per-frame: apply animated atom positions and re-fit bonds to them.
+   * Charge badges are placed facing `camera`.
+   */
+  update(camera?: THREE.Camera) {
     this.updateRings();
+    if (camera) {
+      this.cameraUp.copy(UP).applyQuaternion(camera.quaternion);
+      camera.getWorldDirection(this.towardCamera).negate();
+    }
     for (const visual of this.atoms.values()) {
       this.applyAtom(visual);
     }
@@ -390,8 +415,13 @@ export default class MoleculeView {
 
   // -------------------------------------------------------------------------
 
-  private createAtom(id: AtomId, element: ElementSymbol, at: Vec3): AtomVisual {
-    const mesh = new THREE.Mesh(sphere, this.materials.atom(element));
+  private createAtom(
+    id: AtomId,
+    element: ElementSymbol,
+    charge: number,
+    at: Vec3,
+  ): AtomVisual {
+    const mesh = new THREE.Mesh(sphere, this.materials.atom(element, charge));
     const highlight: HighlightState = { value: 0 };
     mesh.userData.target = { kind: "atom", id } satisfies PickTarget;
     mesh.userData.highlight = highlight;
@@ -400,25 +430,60 @@ export default class MoleculeView {
     const visual: AtomVisual = {
       mesh,
       element,
+      charge,
+      badge: null,
       position: { x: at.x, y: at.y, z: at.z },
       grow: { value: 0 },
       highlight,
     };
+    this.updateBadge(visual);
     this.applyAtom(visual);
     return visual;
   }
 
-  private applyAtom({ mesh, element, position, grow }: AtomVisual) {
+  /** Adds, swaps or removes the atom's charge badge */
+  private updateBadge(visual: AtomVisual) {
+    const label = chargeLabel(visual.charge);
+    if (visual.badge) {
+      this.group.remove(visual.badge);
+      visual.badge = null;
+    }
+    if (label) {
+      visual.badge = new THREE.Sprite(this.materials.badge(label));
+      // Never picked; clicks go to the atom underneath
+      visual.badge.raycast = () => {};
+      this.group.add(visual.badge);
+      this.applyAtom(visual);
+    }
+  }
+
+  private applyAtom({ mesh, element, position, grow, badge }: AtomVisual) {
+    const radius = displayRadius(element) * grow.value;
     mesh.position.set(position.x, position.y, position.z);
-    mesh.scale.setScalar(displayRadius(element) * grow.value);
+    mesh.scale.setScalar(radius);
+    if (badge) {
+      // On the ball's upper edge as seen, and at its front so the ball
+      // itself doesn't hide it (other atoms in front still do)
+      badge.position
+        .copy(mesh.position)
+        .addScaledVector(this.cameraUp, radius * BADGE_RISE)
+        .addScaledVector(this.towardCamera, radius * 1.05);
+      badge.scale.setScalar(grow.value);
+    }
   }
 
   private retire(visual: AtomVisual, animate: boolean) {
     gsap.killTweensOf([visual.position, visual.grow, visual.highlight]);
     visual.mesh.userData.target = undefined;
 
-    if (!animate) {
+    const remove = () => {
       this.group.remove(visual.mesh);
+      if (visual.badge) {
+        this.group.remove(visual.badge);
+      }
+    };
+    if (!animate) {
+      remove();
       return;
     }
     gsap.to(visual.grow, {
@@ -426,9 +491,7 @@ export default class MoleculeView {
       duration: 0.25,
       ease: "power2.in",
       onUpdate: () => this.applyAtom(visual),
-      onComplete: () => {
-        this.group.remove(visual.mesh);
-      },
+      onComplete: remove,
     });
   }
 
@@ -560,7 +623,7 @@ export default class MoleculeView {
           eligible.has(id) ? "normal" : "dimmed",
         );
       } else if (!preview) {
-        visual.mesh.material = materials.atom(element);
+        visual.mesh.material = materials.atom(element, visual.charge);
       } else if (fragment !== undefined) {
         visual.mesh.material = materials.fragmentAtom(
           element,
@@ -570,7 +633,7 @@ export default class MoleculeView {
       } else {
         visual.mesh.material = removing.has(id)
           ? materials.removalAtom(element)
-          : materials.atom(element);
+          : materials.atom(element, visual.charge);
       }
     }
 

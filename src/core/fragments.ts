@@ -1,5 +1,20 @@
 import { getAtom, neighbours, type AtomId, type Molecule } from "./molecule";
 
+/** Just the given atoms and the bonds between them, ids unchanged */
+export function subMolecule(
+  molecule: Molecule,
+  ids: readonly AtomId[],
+): Molecule {
+  const keep = new Set(ids);
+  return {
+    atoms: molecule.atoms.filter((atom) => keep.has(atom.id)),
+    bonds: molecule.bonds.filter(
+      (bond) => keep.has(bond.a) && keep.has(bond.b),
+    ),
+    nextId: molecule.nextId,
+  };
+}
+
 /**
  * Connected components of the molecule, ignoring the `excluded` atoms.
  * Each component is sorted by id, and components are ordered by their
@@ -39,6 +54,11 @@ export function connectedComponents(
   return components.sort((a, b) => a[0]! - b[0]!);
 }
 
+/** The connected piece (molecule or ion) containing `atomId`, sorted by id */
+export function pieceOf(molecule: Molecule, atomId: AtomId): AtomId[] {
+  return connectedComponents(molecule).find((piece) => piece.includes(atomId))!;
+}
+
 export interface RemovalFragments {
   /** Pieces left behind that the user may need to choose between */
   readonly fragments: AtomId[][];
@@ -46,15 +66,25 @@ export interface RemovalFragments {
   readonly orphanedHydrogens: AtomId[];
 }
 
-/** What would be left if `atomId` were removed */
+/**
+ * What would be left of the atom's own piece if `atomId` were removed. Other
+ * pieces (separate ions in a salt) aren't affected.
+ */
 export function removalFragments(
   molecule: Molecule,
   atomId: AtomId,
 ): RemovalFragments {
   const fragments: AtomId[][] = [];
   const orphanedHydrogens: AtomId[] = [];
+  const piece = new Set(pieceOf(molecule, atomId));
+  const others = molecule.atoms
+    .map((atom) => atom.id)
+    .filter((id) => !piece.has(id));
 
-  for (const component of connectedComponents(molecule, new Set([atomId]))) {
+  for (const component of connectedComponents(
+    molecule,
+    new Set([atomId, ...others]),
+  )) {
     const [only] = component;
     if (
       component.length === 1 &&

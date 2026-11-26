@@ -67,7 +67,7 @@ test("saves to a file and opens it again", async ({ page }) => {
   const saved = JSON.parse(await readFile(path, "utf8"));
   expect(saved).toMatchObject({
     format: "molecule-maker",
-    version: 2,
+    version: 3,
     name: "propan-2-one",
   });
 

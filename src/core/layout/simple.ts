@@ -2,6 +2,7 @@ import { ELEMENTS, type ElementSymbol } from "../elements";
 import { connectedComponents } from "../fragments";
 import { getAtom, neighbours, type AtomId, type Molecule } from "../molecule";
 import { centred, type Layout } from "./layout";
+import { arrangePieces } from "./pieces";
 import { applyStereo } from "./stereo";
 
 export type { Layout };
@@ -41,7 +42,8 @@ export function bondLength(a: ElementSymbol, b: ElementSymbol): number {
  * Textbook-style layout: the longest chain runs straight along X, branches
  * leave at right angles (in the XY plane first, then ±Z), rings are regular
  * polygons, and hydrogens fill the remaining right-angle directions, much
- * like a displayed formula. Positions are centred on the origin.
+ * like a displayed formula. Separate pieces (ions) are each laid out, then
+ * placed next to their counter-ions. Positions are centred on the origin.
  */
 export function layoutSimple(molecule: Molecule): Layout {
   const layout: Layout = new Map();
@@ -58,8 +60,8 @@ export function layoutSimple(molecule: Molecule): Layout {
     nextMinY += Math.max(...ys) - Math.min(...ys) + COMPONENT_GAP;
   }
 
-  // Then show any chosen stereochemistry
-  return centred(applyStereo(molecule, layout));
+  // Then show any chosen stereochemistry, and bring ions together
+  return centred(arrangePieces(molecule, applyStereo(molecule, layout)));
 }
 
 function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {

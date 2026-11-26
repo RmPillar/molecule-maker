@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { shallowRef } from "vue";
-import { formatFormula, molecularFormula } from "../core/formula";
+import { formulaText } from "../core/formula";
 import type { Molecule } from "../core/molecule";
 import { structureKey } from "../core/serialise";
 import { readSaved, writeSaved, type SavedMolecule } from "../persistence";
@@ -66,7 +66,7 @@ export const useSavedStore = defineStore("saved", () => {
     molecule: Molecule,
     details: SavedDetails = { name: "", description: "" },
   ): string | null {
-    const formula = formatFormula(molecularFormula(molecule));
+    const formula = formulaText(molecule);
     const existing = find(molecule);
     const { name, description } = tidy(details);
     const entry: SavedMolecule = {
@@ -94,7 +94,7 @@ export const useSavedStore = defineStore("saved", () => {
     const entry: SavedMolecule = {
       ...old,
       molecule,
-      formula: formatFormula(molecularFormula(molecule)),
+      formula: formulaText(molecule),
       savedAt: Date.now(),
     };
     // Any other entry with this structure is now a duplicate of this one
@@ -136,7 +136,7 @@ export const useSavedStore = defineStore("saved", () => {
       details: existing
         ? { name: existing.name, description: existing.description }
         : {
-            name: name ?? formatFormula(molecularFormula(molecule)),
+            name: name ?? formulaText(molecule),
             description: "",
           },
     };

@@ -330,13 +330,14 @@ export function bondStereoFromPositions(
 /**
  * Identifies the compound a molecule stands for, stereo included. Empty
  * slots count as hydrogen, so explicit hydrogens don't change it: only the
- * other atoms, the bonds between them, and their stereo (expressed with
- * hydrogens as 0, so it survives adding or removing them).
+ * other atoms, the bonds between them, their charges, and their stereo
+ * (expressed with hydrogens as 0, so it survives adding or removing them).
+ * Hydrogen ions (H⁺, H⁻) count as other atoms.
  */
 export function compoundKey(molecule: Molecule): string {
   const heavy = new Set(
     molecule.atoms
-      .filter((atom) => atom.element !== "H")
+      .filter((atom) => atom.element !== "H" || atom.charge)
       .map((atom) => atom.id),
   );
   if (heavy.size === 0) {
@@ -347,7 +348,8 @@ export function compoundKey(molecule: Molecule): string {
     .filter((atom) => heavy.has(atom.id))
     .map((atom) => {
       const stereo = heavyParity(molecule, atom.id);
-      return `${atom.id}${atom.element}${stereo ? `@${stereo.parity}` : ""}`;
+      const charge = atom.charge ? `^${atom.charge}` : "";
+      return `${atom.id}${atom.element}${charge}${stereo ? `@${stereo.parity}` : ""}`;
     });
   const bonds = molecule.bonds
     .filter((bond) => heavy.has(bond.a) && heavy.has(bond.b))

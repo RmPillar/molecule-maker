@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { chargeLabel } from "../core/elements";
 import { atomMenu } from "../core/menus";
 import { useInteractionStore, type AtomPanel } from "../stores/interaction";
 import { useLibraryStore } from "../stores/library";
 import { useStereoStore } from "../stores/stereo";
+import ChargeChoice from "./ChargeChoice.vue";
 import StereoChoice from "./StereoChoice.vue";
 import { useMoleculeStore } from "../stores/molecule";
 import { useElementColor } from "./useElementColor";
@@ -20,6 +22,7 @@ const stereo = useStereoStore();
 /** Set when this atom is a stereocentre (R/S possible) */
 const centre = computed(() => stereo.centre(props.atomId));
 const menu = computed(() => atomMenu(molecule.molecule, props.atomId));
+const charge = computed(() => chargeLabel(menu.value.charge));
 const title = computed(() => {
   switch (props.panel) {
     case "add":
@@ -27,7 +30,7 @@ const title = computed(() => {
     case "replace":
       return `Replace ${menu.value.name}`;
     default:
-      return menu.value.name;
+      return charge.value ? `${menu.value.name} ion` : menu.value.name;
   }
 });
 const replacingRemovesHydrogens = computed(() =>
@@ -60,17 +63,27 @@ const replacingRemovesHydrogens = computed(() =>
         class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-white/15"
         :style="swatch(menu.element)"
       >
-        {{ menu.element }}
+        {{ menu.element
+        }}<sup v-if="charge" class="text-[0.6rem]">{{ charge }}</sup>
       </span>
       <div class="leading-tight">
         <div class="font-medium">
           {{ title }}
         </div>
         <div class="text-xs text-zinc-400" data-testid="slots">
-          {{ menu.usedSlots }} of {{ menu.valence }} bonds used
+          <template v-if="menu.valence === 0">Makes no bonds</template>
+          <template v-else>
+            {{ menu.usedSlots }} of {{ menu.valence }} bonds used
+          </template>
         </div>
       </div>
     </header>
+
+    <ChargeChoice
+      v-if="panel === 'actions' && menu.charges.length > 0"
+      :options="menu.charges"
+      @pick="interaction.setCharge"
+    />
 
     <StereoChoice
       v-if="panel === 'actions' && centre"

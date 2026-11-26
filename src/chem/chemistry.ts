@@ -1,8 +1,11 @@
 import type * as OCLModule from "openchemlib";
-import type { ElementSymbol } from "../core/elements";
+import { isAllowedCharge, type ElementSymbol } from "../core/elements";
+import { connectedComponents, subMolecule } from "../core/fragments";
 import type { Layout } from "../core/layout/layout";
+import { arrangePieces } from "../core/layout/pieces";
 import { vec3, type Vec3 } from "../core/layout/vec";
 import {
+  chargeOf,
   getAtom,
   neighbours,
   type Atom,
@@ -40,6 +43,10 @@ const ATOMIC_NUMBERS: Record<ElementSymbol, number> = {
   Cl: 17,
   Br: 35,
   I: 53,
+  Na: 11,
+  Mg: 12,
+  K: 19,
+  Ca: 20,
 };
 
 const ELEMENT_BY_NUMBER = new Map(
@@ -72,6 +79,7 @@ export function toOclMolecule(
   molecule.atoms.forEach((atom, i) => {
     const index = mol.addAtom(ATOMIC_NUMBERS[atom.element]);
     mol.setAtomMapNo(index, i + 1, false);
+    mol.setAtomCharge(index, chargeOf(atom));
     indexOf.set(atom.id, index);
   });
   for (const bond of molecule.bonds) {
@@ -172,22 +180,78 @@ function drawDiagram(ocl: OCL, mol: OCLModule.Molecule): StructureDiagram {
   };
 }
 
-/** Canonical SMILES, with empty slots read as hydrogens */
+/**
+ * Canonical SMILES, with empty slots read as hydrogens. It's also the
+ * PubChem query, so phosphorus and sulfur written with separated charges
+ * (P⁺–O⁻, as the editor builds phosphate) are given their usual double
+ * bonds (P=O), which is how PubChem records them.
+ */
 export function canonicalSmiles(ocl: OCL, molecule: Molecule): string {
   if (molecule.atoms.length === 0) {
     return "";
   }
-  return toOclMolecule(ocl, molecule).toIsomericSmiles();
+  const mol = toOclMolecule(ocl, molecule);
+  expandValence(ocl, mol);
+  return mol.toIsomericSmiles();
+}
+
+/** Turns P⁺–O⁻ and S⁺–O⁻ (S²⁺ twice) into P=O and S=O */
+export function expandValence(ocl: OCL, mol: OCLModule.Molecule) {
+  mol.ensureHelperArrays(ocl.Molecule.cHelperNeighbours);
+  for (let i = 0; i < mol.getAllAtoms(); i++) {
+    if (mol.getAtomicNo(i) !== 15 && mol.getAtomicNo(i) !== 16) {
+      continue;
+    }
+    for (let k = 0; k < mol.getConnAtoms(i); k++) {
+      const oxygen = mol.getConnAtom(i, k);
+      const bond = mol.getConnBond(i, k);
+      if (
+        mol.getAtomCharge(i) > 0 &&
+        mol.getAtomicNo(oxygen) === 8 &&
+        mol.getAtomCharge(oxygen) === -1 &&
+        mol.getBondOrder(bond) === 1
+      ) {
+        mol.setAtomCharge(i, mol.getAtomCharge(i) - 1);
+        mol.setAtomCharge(oxygen, 0);
+        mol.setBondOrder(bond, 2);
+      }
+    }
+  }
 }
 
 /**
  * Realistic 3D positions: OpenChemLib builds a likely conformer (filling
  * empty slots with temporary hydrogens), then MMFF94s minimises its energy.
- * Only the molecule's own atoms are returned. Null if no conformer is found.
+ * Separate pieces (ions) each get their own, then are placed next to their
+ * counter-ions. Only the molecule's own atoms are returned. Null if no
+ * conformer is found.
  */
 export function realisticLayout(ocl: OCL, molecule: Molecule): Layout | null {
   if (molecule.atoms.length === 0) {
     return new Map();
+  }
+  const pieces = connectedComponents(molecule);
+  if (pieces.length === 1) {
+    return pieceLayout(ocl, molecule);
+  }
+  const layout: Layout = new Map();
+  for (const piece of pieces) {
+    const part = pieceLayout(ocl, subMolecule(molecule, piece));
+    if (!part) {
+      return null;
+    }
+    for (const [id, p] of part) {
+      layout.set(id, p);
+    }
+  }
+  return arrangePieces(molecule, layout);
+}
+
+/** A conformer for one connected piece */
+function pieceLayout(ocl: OCL, molecule: Molecule): Layout | null {
+  if (molecule.atoms.length === 1) {
+    // A lone atom or ion has no shape to find
+    return new Map([[molecule.atoms[0]!.id, vec3(0, 0, 0)]]);
   }
 
   const generator = new ocl.ConformerGenerator(CONFORMER_SEED);
@@ -198,8 +262,13 @@ export function realisticLayout(ocl: OCL, molecule: Molecule): Layout | null {
     return null;
   }
 
-  const forceField = new ocl.ForceFieldMMFF94(conformer, "MMFF94s");
-  forceField.minimise();
+  try {
+    const forceField = new ocl.ForceFieldMMFF94(conformer, "MMFF94s");
+    forceField.minimise();
+  } catch {
+    // MMFF94 has no parameters for some charged atoms (carbonate's oxygens,
+    // S²⁺); the generator's own geometry is close enough
+  }
   conformer.ensureHelperArrays(ocl.Molecule.cHelperNeighbours);
 
   const at = (i: number) =>
@@ -352,10 +421,11 @@ export function fromOclMolecule(mol: OCLModule.Molecule): Molecule {
   const atoms: Atom[] = [];
   for (let i = 0; i < mol.getAllAtoms(); i++) {
     const element = ELEMENT_BY_NUMBER.get(mol.getAtomicNo(i));
-    if (!element || mol.getAtomCharge(i) !== 0) {
-      throw new Error(`Unsupported atom ${mol.getAtomLabel(i)}`);
+    const charge = mol.getAtomCharge(i);
+    if (!element || !isAllowedCharge(element, charge)) {
+      throw new Error(`Unsupported atom ${mol.getAtomLabel(i)}${charge || ""}`);
     }
-    atoms.push({ id: i + 1, element });
+    atoms.push({ id: i + 1, element, ...(charge !== 0 ? { charge } : {}) });
   }
 
   let nextId = atoms.length + 1;

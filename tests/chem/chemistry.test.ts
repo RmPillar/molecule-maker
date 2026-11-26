@@ -225,3 +225,51 @@ describe("structureDiagram", () => {
     }
   });
 });
+
+describe("ions and salts", () => {
+  const salt = (smiles: string) =>
+    fillHydrogens(moleculeFromSmilesForTest(smiles)).molecule;
+
+  it("reads charges from SMILES, including metal ions", () => {
+    const m = salt("[Na+].CC(=O)[O-]");
+    expect(m.atoms.map((a) => [a.element, a.charge ?? 0])).toEqual([
+      ["Na", 1],
+      ["C", 0],
+      ["C", 0],
+      ["O", 0],
+      ["O", -1],
+      ["H", 0],
+      ["H", 0],
+      ["H", 0],
+    ]);
+  });
+
+  it("rejects charges the editor can't represent", () => {
+    expect(() => moleculeFromSmilesForTest("[Na]")).toThrow(/Unsupported/);
+    expect(() => moleculeFromSmilesForTest("[Cl+]")).toThrow(/Unsupported/);
+  });
+
+  it("keeps ions in the SMILES, with P=O and S=O as PubChem has them", () => {
+    expect(canonicalSmiles(OCL, salt("[Na+].[Cl-]"))).toBe("[Na+].[Cl-]");
+    expect(canonicalSmiles(OCL, salt("C[S+](C)[O-]"))).toBe("CS(C)=O");
+    expect(canonicalSmiles(OCL, salt("CO[P+]([O-])(O)O"))).toBe(
+      OCL.Molecule.fromSmiles("COP(=O)(O)O").toIsomericSmiles(),
+    );
+    // Nitrogen can't expand, so nitro keeps its charges
+    expect(canonicalSmiles(OCL, salt("C[N+](=O)[O-]"))).toBe("C[N+]([O-])=O");
+  });
+
+  it("gives each piece its own conformer and pairs up the ions", () => {
+    const m = salt("[Na+].CC(=O)[O-]");
+    const layout = realisticLayout(OCL, m)!;
+
+    expect(layout.size).toBe(m.atoms.length);
+    expect(distance(layout.get(1)!, layout.get(5)!)).toBeCloseTo(2.8, 5);
+    expect(distance(layout.get(2)!, layout.get(3)!)).toBeCloseTo(1.5, 1);
+  });
+
+  it("shapes ions MMFF94 has no parameters for", () => {
+    const m = salt("[Ca+2].[O-]C(=O)[O-]");
+    expect(realisticLayout(OCL, m)?.size).toBe(5);
+  });
+});

@@ -37,6 +37,41 @@ describe("menus", () => {
       expect(interaction.state).toMatchObject({ panel: "add" });
     });
 
+    it("sets the charge, showing only the element's charges", async () => {
+      molecule.reset(new Builder("O").fill().molecule);
+      interaction.select({ kind: "atom", id: 1 }, 0, 0);
+      const wrapper = mount(AtomMenu, {
+        props: { atomId: 1, panel: "actions" },
+      });
+      const buttons = wrapper.findAll("[data-charge]");
+
+      expect(buttons.map((b) => b.text())).toEqual(["−2", "−1", "0", "+1"]);
+      expect(wrapper.get('[data-charge="0"]').attributes("aria-checked")).toBe(
+        "true",
+      );
+
+      await wrapper.get('[data-charge="-1"]').trigger("click");
+      expect(molecule.molecule.atoms[0]!.charge).toBe(-1);
+      expect(wrapper.text()).toContain("Oxygen ion");
+      expect(wrapper.get('[data-testid="slots"]').text()).toBe(
+        "1 of 1 bonds used",
+      );
+    });
+
+    it("has no charge row for a metal, which makes no bonds", () => {
+      molecule.reset(createMolecule("Na"));
+      const wrapper = mount(AtomMenu, {
+        props: { atomId: 1, panel: "actions" },
+      });
+
+      expect(wrapper.find('[data-testid="charge-choice"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.get('[data-testid="slots"]').text()).toBe(
+        "Makes no bonds",
+      );
+    });
+
     it("explains why nothing can be added to a full atom", () => {
       molecule.reset(new Builder("C").fill().molecule);
       const wrapper = mount(AtomMenu, {

@@ -1,4 +1,4 @@
-import { ELEMENTS, type ElementSymbol } from "./elements";
+import { defaultCharge, valenceFor, type ElementSymbol } from "./elements";
 
 export type AtomId = number;
 export type BondId = number;
@@ -22,6 +22,8 @@ export interface Atom {
   readonly element: ElementSymbol;
   /** Set only on a stereocentre whose configuration the user has chosen */
   readonly parity?: Parity;
+  /** Formal charge; absent means 0 */
+  readonly charge?: number;
 }
 
 export interface Bond {
@@ -45,8 +47,14 @@ export interface Molecule {
 
 export const EMPTY_MOLECULE: Molecule = { atoms: [], bonds: [], nextId: 1 };
 
+/** A new atom of `element`, with its fixed charge if it's a metal */
+export function newAtom(id: AtomId, element: ElementSymbol): Atom {
+  const charge = defaultCharge(element);
+  return charge === 0 ? { id, element } : { id, element, charge };
+}
+
 export function createMolecule(element: ElementSymbol): Molecule {
-  return { atoms: [{ id: 1, element }], bonds: [], nextId: 2 };
+  return { atoms: [newAtom(1, element)], bonds: [], nextId: 2 };
 }
 
 export function getAtom(molecule: Molecule, id: AtomId): Atom {
@@ -93,9 +101,23 @@ export function usedSlots(molecule: Molecule, atomId: AtomId): number {
   return bondsOf(molecule, atomId).reduce((sum, bond) => sum + bond.order, 0);
 }
 
+export function chargeOf(atom: Atom): number {
+  return atom.charge ?? 0;
+}
+
+/** Bond slots the atom has at its charge */
+export function valenceOf(molecule: Molecule, atomId: AtomId): number {
+  const atom = getAtom(molecule, atomId);
+  return valenceFor(atom.element, chargeOf(atom));
+}
+
 export function freeSlots(molecule: Molecule, atomId: AtomId): number {
-  const { element } = getAtom(molecule, atomId);
-  return ELEMENTS[element].valence - usedSlots(molecule, atomId);
+  return valenceOf(molecule, atomId) - usedSlots(molecule, atomId);
+}
+
+/** Sum of every atom's charge */
+export function netCharge(molecule: Molecule): number {
+  return molecule.atoms.reduce((sum, atom) => sum + chargeOf(atom), 0);
 }
 
 export function attachedHydrogens(
@@ -124,6 +146,17 @@ export function withParity(atom: Atom, parity: Parity | null): Atom {
     copy.parity = parity;
   } else {
     delete copy.parity;
+  }
+  return copy;
+}
+
+/** A copy of the atom with its charge set (0 removes it) */
+export function withCharge(atom: Atom, charge: number): Atom {
+  const copy: Mutable<Atom> = { ...atom };
+  if (charge !== 0) {
+    copy.charge = charge;
+  } else {
+    delete copy.charge;
   }
   return copy;
 }

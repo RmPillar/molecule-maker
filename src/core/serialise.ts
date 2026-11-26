@@ -1,7 +1,12 @@
-import { ELEMENTS, type ElementSymbol } from "./elements";
-import { connectedComponents } from "./fragments";
 import {
-  usedSlots,
+  ELEMENTS,
+  chargeLabel,
+  isAllowedCharge,
+  type ElementSymbol,
+} from "./elements";
+import {
+  chargeOf,
+  freeSlots,
   type Atom,
   type Bond,
   type BondStereo,
@@ -13,9 +18,10 @@ import { carryStereo } from "./stereo";
 export const FILE_FORMAT = "molecule-maker";
 /**
  * 1: atoms and bonds. 2: adds optional stereo (`parity` on atoms, `stereo`
- * on bonds). Older versions still open.
+ * on bonds). 3: adds optional `charge` on atoms, and allows several separate
+ * pieces (salts). Older versions still open.
  */
-export const FILE_VERSION = 2;
+export const FILE_VERSION = 3;
 /** Well beyond anything the editor is meant for; guards against junk files */
 const MAX_ATOMS = 1000;
 
@@ -68,10 +74,11 @@ export function parseMoleculeFile(text: string): ParseResult {
   if (typeof data.version !== "number" || data.version > FILE_VERSION) {
     return fail("This file was saved by a newer version of Molecule Maker.");
   }
-  if (data.version !== 1 && data.version !== 2) {
+  if (data.version !== 1 && data.version !== 2 && data.version !== 3) {
     return fail("This file's version isn't supported.");
   }
   const hasStereo = data.version >= 2;
+  const hasCharges = data.version >= 3;
 
   const body = data.molecule;
   if (
@@ -107,11 +114,25 @@ export function parseMoleculeFile(text: string): ParseResult {
     ) {
       return fail("The file has an atom with an unknown stereo setting.");
     }
+    const element = atom.element as ElementSymbol;
+    const charge = hasCharges && atom.charge !== undefined ? atom.charge : 0;
+    if (!Number.isInteger(charge)) {
+      return fail("The file has an atom with an unreadable charge.");
+    }
+    if (!isAllowedCharge(element, charge as number)) {
+      const name = ELEMENTS[element].name.toLowerCase();
+      return fail(
+        charge === 0
+          ? `The file has a ${name} atom without its charge.`
+          : `The file has a ${name} atom with a charge of ${chargeLabel(charge as number)}, which the editor doesn't support.`,
+      );
+    }
     ids.add(atom.id);
     atoms.push({
       id: atom.id,
-      element: atom.element as ElementSymbol,
+      element,
       ...(hasStereo && atom.parity ? { parity: atom.parity as Parity } : {}),
+      ...(charge !== 0 ? { charge: charge as number } : {}),
     });
   }
 
@@ -159,14 +180,12 @@ export function parseMoleculeFile(text: string): ParseResult {
   const molecule = carryStereo(read, read);
 
   for (const atom of atoms) {
-    if (usedSlots(molecule, atom.id) > ELEMENTS[atom.element].valence) {
+    if (freeSlots(molecule, atom.id) < 0) {
+      const charge = chargeLabel(chargeOf(atom));
       return fail(
-        `A ${ELEMENTS[atom.element].name.toLowerCase()} atom in this file has too many bonds.`,
+        `A ${ELEMENTS[atom.element].name.toLowerCase()}${charge ? ` ${charge}` : ""} atom in this file has too many bonds.`,
       );
     }
-  }
-  if (connectedComponents(molecule).length > 1) {
-    return fail("The file contains more than one separate molecule.");
   }
 
   return { ok: true, molecule };

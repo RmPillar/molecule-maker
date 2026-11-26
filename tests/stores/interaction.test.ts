@@ -286,4 +286,16 @@ describe("interaction store", () => {
       expect(molecule.molecule).toBe(before);
     });
   });
+
+  it("sets an atom's charge from its menu as one undo step, keeping it open", () => {
+    molecule.reset(new Builder("N").fill().molecule);
+    interaction.select({ kind: "atom", id: 1 }, 0, 0);
+
+    interaction.setCharge(1);
+
+    expect(molecule.molecule.atoms[0]!.charge).toBe(1);
+    expect(interaction.state.kind).toBe("atom");
+    molecule.undo();
+    expect(molecule.molecule.atoms[0]!.charge).toBeUndefined();
+  });
 });

@@ -14,6 +14,8 @@ const DARK_ELEMENT_COLORS: Partial<Record<ElementSymbol, number>> = {
   Cl: 0x22c55e,
   Br: 0xb91c1c,
   I: 0x9333ea,
+  K: 0xd946ef,
+  Mg: 0x14b8a6,
 };
 
 export function elementColor(
@@ -29,6 +31,26 @@ export function elementColor(
 export const SCENE_COLORS = {
   light: { background: 0xe7e5e4, bond: 0x9ca3af },
   dark: { background: 0x3a3a40, bond: 0xa1a1aa },
+} as const satisfies Record<ResolvedTheme, unknown>;
+
+/**
+ * Charged atoms: blue for positive, red for negative. Badges use a strong
+ * fill; outlines a deeper (light theme) or paler (dark theme) shade, so they
+ * still stand out around a ball of the same hue (N⁺, O⁻).
+ */
+export const CHARGE_COLORS = {
+  light: {
+    positive: 0x2563eb,
+    negative: 0xdc2626,
+    positiveOutline: 0x1e3a8a,
+    negativeOutline: 0x7f1d1d,
+  },
+  dark: {
+    positive: 0x2563eb,
+    negative: 0xdc2626,
+    positiveOutline: 0x93c5fd,
+    negativeOutline: 0xfca5a5,
+  },
 } as const satisfies Record<ResolvedTheme, unknown>;
 
 /** How long colours take to change when the theme does */

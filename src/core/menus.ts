@@ -3,6 +3,7 @@ import {
   checkAddRing,
   checkAttach,
   checkBondOrder,
+  checkCharge,
   connectableAtoms,
   checkReplaceAtom,
   replaceAtom,
@@ -10,8 +11,14 @@ import {
   type Availability,
 } from "./edits";
 import { aromaticRings } from "./aromatic";
-import { ELEMENTS, ELEMENT_ORDER, type ElementSymbol } from "./elements";
 import {
+  allowedCharges,
+  ELEMENTS,
+  ELEMENT_ORDER,
+  type ElementSymbol,
+} from "./elements";
+import {
+  chargeOf,
   freeSlots,
   getAtom,
   getBond,
@@ -20,6 +27,7 @@ import {
   type BondId,
   type BondOrder,
   type Molecule,
+  valenceOf,
 } from "./molecule";
 import { RING_ORDER, RING_TEMPLATES, type RingKind } from "./rings";
 
@@ -46,7 +54,11 @@ export interface AtomMenuModel {
   readonly name: string;
   readonly color: number;
   readonly usedSlots: number;
+  /** Bond slots at its current charge */
   readonly valence: number;
+  readonly charge: number;
+  /** Charges it could be given; empty when it can only have one */
+  readonly charges: readonly ChargeOption[];
   /** Whether anything at all can be added */
   readonly add: Availability;
   /** Whether another molecule can be bonded on here */
@@ -57,6 +69,14 @@ export interface AtomMenuModel {
   readonly rings: readonly RingOption[];
   /** Elements this atom could become */
   readonly replacements: readonly ReplacementOption[];
+}
+
+export interface ChargeOption {
+  readonly charge: number;
+  /** "−2", "−1", "0", "+1", "+2" */
+  readonly label: string;
+  readonly current: boolean;
+  readonly availability: Availability;
 }
 
 export interface ReplacementOption extends ElementOption {
@@ -75,7 +95,9 @@ export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
     name: info.name,
     color: info.color,
     usedSlots: usedSlots(molecule, atomId),
-    valence: info.valence,
+    valence: valenceOf(molecule, atomId),
+    charge: chargeOf(getAtom(molecule, atomId)),
+    charges: chargeOptions(molecule, atomId),
     add,
     attach: checkAttach(molecule, atomId),
     connect: connectAvailability(molecule, atomId),
@@ -96,6 +118,23 @@ export function atomMenu(molecule: Molecule, atomId: AtomId): AtomMenuModel {
         : 0,
     })),
   };
+}
+
+function chargeOptions(molecule: Molecule, atomId: AtomId): ChargeOption[] {
+  const atom = getAtom(molecule, atomId);
+  const charges = allowedCharges(atom.element);
+  if (charges.length < 2) {
+    return [];
+  }
+  return charges.map((charge) => {
+    return {
+      charge,
+      // Signed numbers, so the row reads like a scale
+      label: charge > 0 ? `+${charge}` : charge < 0 ? `−${-charge}` : "0",
+      current: charge === chargeOf(atom),
+      availability: checkCharge(molecule, atomId, charge),
+    };
+  });
 }
 
 function connectAvailability(molecule: Molecule, atomId: AtomId): Availability {

@@ -105,4 +105,21 @@ describe("library store", () => {
     expect(useInteractionStore().state.kind).toBe("attach");
     expect(molecule.molecule.atoms).toHaveLength(1);
   });
+
+  it("adds a separate ion beside the molecule as one undo step", () => {
+    const molecule = useMoleculeStore();
+    const library = useLibraryStore();
+    molecule.reset(createMolecule("Cl"));
+    library.open();
+
+    library.addSeparate("Na", 1);
+
+    expect(library.isOpen).toBe(false);
+    expect(molecule.molecule.atoms).toEqual([
+      { id: 1, element: "Cl" },
+      { id: 2, element: "Na", charge: 1 },
+    ]);
+    molecule.undo();
+    expect(molecule.molecule.atoms).toHaveLength(1);
+  });
 });

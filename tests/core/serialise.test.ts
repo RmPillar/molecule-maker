@@ -35,7 +35,7 @@ describe("serialise / parseMoleculeFile", () => {
 
     expect(data).toMatchObject({
       format: "molecule-maker",
-      version: 2,
+      version: 3,
       name: "propan-2-ol",
       savedAt: "2026-01-02T03:04:05.000Z",
     });
@@ -53,7 +53,7 @@ describe("serialise / parseMoleculeFile", () => {
   });
 
   it("rejects newer versions", () => {
-    expect(errorOf({ ...valid(), version: 3 })).toMatch(/newer version/);
+    expect(errorOf({ ...valid(), version: 4 })).toMatch(/newer version/);
   });
 
   it("rejects empty or missing molecules", () => {
@@ -100,10 +100,10 @@ describe("serialise / parseMoleculeFile", () => {
     );
   });
 
-  it("rejects more than one separate molecule", () => {
+  it("accepts separate pieces (a salt's ions)", () => {
     const data = valid();
     data.molecule.atoms.push({ id: 9999, element: "C" });
-    expect(errorOf(data)).toMatch(/more than one separate molecule/);
+    expect(parse(data).ok).toBe(true);
   });
 
   it("sets nextId past every atom and bond", () => {
@@ -196,6 +196,84 @@ describe("stereo (version 2)", () => {
     expect(result.ok && result.molecule.atoms[0]).toEqual({
       id: 1,
       element: "C",
+    });
+  });
+});
+
+describe("charges (version 3)", () => {
+  const salt = () => ({
+    atoms: [
+      { id: 1, element: "C" },
+      { id: 2, element: "C" },
+      { id: 3, element: "O" },
+      { id: 4, element: "O", charge: -1 },
+      { id: 5, element: "Na", charge: 1 },
+    ],
+    bonds: [
+      { id: 6, a: 1, b: 2, order: 1 },
+      { id: 7, a: 2, b: 3, order: 2 },
+      { id: 8, a: 2, b: 4, order: 1 },
+    ],
+  });
+  const file = (molecule: object, version = 3) =>
+    JSON.stringify({
+      format: "molecule-maker",
+      version,
+      savedAt: "2026-01-02T03:04:05.000Z",
+      molecule,
+    });
+
+  it("round-trips charges and separate ions", () => {
+    const result = parseMoleculeFile(file(salt()));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.molecule.atoms.map((a) => a.charge ?? 0)).toEqual([
+        0, 0, 0, -1, 1,
+      ]);
+      const again = parseMoleculeFile(serialise(result.molecule));
+      expect(again.ok && again.molecule.atoms).toEqual(result.molecule.atoms);
+    }
+  });
+
+  it("opens version 1 and 2 files as uncharged", () => {
+    const molecule = salt();
+    molecule.atoms = molecule.atoms.filter((a) => a.element !== "Na");
+    molecule.atoms[3] = { id: 4, element: "O" };
+    for (const version of [1, 2]) {
+      const result = parseMoleculeFile(file(molecule, version));
+      expect(result.ok && result.molecule.atoms.every((a) => !a.charge)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("rejects charges an element can't have, or a metal without one", () => {
+    const wrong = salt();
+    wrong.atoms[4] = { id: 5, element: "Na", charge: 2 };
+    expect(parseMoleculeFile(file(wrong))).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/sodium atom with a charge of 2\+/),
+    });
+
+    const missing = salt();
+    missing.atoms[4] = { id: 5, element: "Na" };
+    expect(parseMoleculeFile(file(missing))).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/sodium atom without its charge/),
+    });
+
+    const fractional = salt();
+    fractional.atoms[3] = { id: 4, element: "O", charge: 0.5 };
+    expect(parseMoleculeFile(file(fractional)).ok).toBe(false);
+  });
+
+  it("checks bonds against the charged valence", () => {
+    // O⁻ makes one bond, so it can't be double bonded
+    const molecule = salt();
+    molecule.atoms[2] = { id: 3, element: "O", charge: -1 };
+    expect(parseMoleculeFile(file(molecule))).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/oxygen − atom .* too many bonds/),
     });
   });
 });
