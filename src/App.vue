@@ -25,7 +25,7 @@ import LibraryDialog from "./ui/LibraryDialog.vue";
 import SaveDialog from "./ui/SaveDialog.vue";
 import UnsavedDialog from "./ui/UnsavedDialog.vue";
 import StartScreen from "./ui/StartScreen.vue";
-import ToolBar from "./ui/ToolBar.vue";
+import ToolBar from "./ui/Toolbar.vue";
 import ToastHost from "./ui/ToastHost.vue";
 import FloatingPanel from "./ui/FloatingPanel.vue";
 import InfoPanel from "./ui/InfoPanel.vue";
