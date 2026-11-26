@@ -78,8 +78,10 @@ export function writePrefs(prefs: Prefs, storage = safeLocalStorage()) {
 /** A molecule in the user's "My molecules" list */
 export interface SavedMolecule {
   readonly id: string;
-  /** IUPAC name, or the formula when there isn't one */
+  /** The user's name for it (IUPAC name or formula unless they changed it) */
   readonly name: string;
+  /** The user's notes; empty if none */
+  readonly description: string;
   readonly formula: string;
   /** Milliseconds since the epoch */
   readonly savedAt: number;
@@ -89,6 +91,8 @@ export interface SavedMolecule {
 interface StoredMolecule {
   id: string;
   name: string;
+  /** Missing on entries saved before descriptions existed */
+  description?: string;
   formula: string;
   savedAt: number;
   /** In the same format as a saved file, so it's validated the same way */
@@ -117,6 +121,8 @@ export function readSaved(storage = safeLocalStorage()): SavedMolecule[] {
             {
               id: entry.id,
               name: entry.name,
+              description:
+                typeof entry.description === "string" ? entry.description : "",
               formula: entry.formula,
               savedAt: entry.savedAt,
               molecule: parsed.molecule,
@@ -139,9 +145,10 @@ export function writeSaved(
       return false;
     }
     const stored: StoredMolecule[] = saved.map(
-      ({ id, name, formula, savedAt, molecule }) => ({
+      ({ id, name, description, formula, savedAt, molecule }) => ({
         id,
         name,
+        description,
         formula,
         savedAt,
         file: serialise(molecule, { name, now: new Date(savedAt) }),

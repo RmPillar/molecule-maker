@@ -15,7 +15,7 @@ const molecule = useMoleculeStore();
 const title = computed(() => {
   const purpose = library.purpose;
   if (purpose.kind !== "attach") {
-    return "Molecule library";
+    return "Open a molecule";
   }
   const { element } = getAtom(molecule.molecule, purpose.atomId);
   return `Attach a molecule to ${ELEMENTS[element].name.toLowerCase()}`;
@@ -23,7 +23,8 @@ const title = computed(() => {
 const dialog = useTemplateRef<HTMLElement>("dialog");
 
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key === "Escape") {
+  // The save dialog, when open on top, handles its own Escape
+  if (event.key === "Escape" && !saved.editor) {
     event.stopPropagation();
     library.close();
   }
@@ -50,10 +51,32 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
       class="max-h-[85vh] w-full max-w-3xl panel-border overflow-y-auto rounded-2xl bg-zinc-900 p-5 text-zinc-100 outline-none"
       data-testid="library-dialog"
     >
-      <header class="mb-4 flex items-center justify-between">
-        <h2 id="library-title" class="text-lg font-semibold">
+      <header class="mb-4 flex items-center gap-3">
+        <h2 id="library-title" class="flex-1 text-lg font-semibold">
           {{ title }}
         </h2>
+        <button
+          type="button"
+          class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-200 ring-1 ring-white/15 transition hover:bg-white/10"
+          @click="library.pickFile()"
+        >
+          <!-- Folder -->
+          <svg
+            viewBox="0 0 20 20"
+            class="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 6V15a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V8a1.5 1.5 0 0 0-1.5-1.5H10L8 4H4a1.5 1.5 0 0 0-1.5 1.5z"
+            />
+          </svg>
+          Open a file…
+        </button>
         <button
           type="button"
           class="rounded-md p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
@@ -77,21 +100,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown, true));
           Pick a molecule, then click which of its atoms bonds on.
         </template>
         <template v-else>
-          Loading a molecule replaces the current one. You can undo it.
+          Opening a molecule replaces the current one. You can undo it.
         </template>
       </p>
 
       <section class="mb-5">
-        <div class="mb-2 flex items-center justify-between gap-3">
-          <h3 class="text-sm font-medium text-zinc-300">My molecules</h3>
-          <button
-            type="button"
-            class="rounded-md px-2 py-1 text-sm text-zinc-300 ring-1 ring-white/15 transition hover:bg-white/10"
-            @click="library.pickFile()"
-          >
-            Open a file…
-          </button>
-        </div>
+        <h3 class="mb-2 text-sm font-medium text-zinc-300">My molecules</h3>
         <SavedList
           v-if="saved.molecules.length > 0"
           @pick="library.pickSaved"

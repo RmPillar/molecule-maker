@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import gsap from "gsap";
 
-// A modal's backdrop only fades; the dialog inside pops like the other panels
+// A modal's backdrop only fades; the dialog inside pops like the other panels.
+// Opacity rather than autoAlpha, so the dialog stays visible (and can take
+// focus) from the moment it mounts.
 const PANEL = '[role="dialog"]';
 
 function onEnter(el: Element, done: () => void) {
   gsap.fromTo(
     el,
-    { autoAlpha: 0 },
-    { autoAlpha: 1, duration: 0.16, ease: "power2.out", onComplete: done },
+    { opacity: 0 },
+    { opacity: 1, duration: 0.16, ease: "power2.out", onComplete: done },
   );
   const panel = el.querySelector(PANEL);
   if (panel) {
@@ -22,7 +24,7 @@ function onEnter(el: Element, done: () => void) {
 
 function onLeave(el: Element, done: () => void) {
   gsap.to(el, {
-    autoAlpha: 0,
+    opacity: 0,
     duration: 0.1,
     ease: "power1.in",
     onComplete: done,

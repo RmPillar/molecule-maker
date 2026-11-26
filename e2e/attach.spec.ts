@@ -33,6 +33,10 @@ test("saves to My molecules, then attaches one where the user clicks", async ({
 
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("menuitem", { name: /Save to My molecules/ }).click();
+  await page
+    .getByTestId("save-dialog")
+    .getByRole("button", { name: "Save" })
+    .click();
   await expect(page.getByTestId("toast")).toContainText("My molecules");
 
   // Starting again numbers from 1

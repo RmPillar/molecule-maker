@@ -26,7 +26,6 @@ describe("ToolBar", () => {
 
     expect(labels).toEqual([
       "New molecule",
-      "Open",
       "Save",
       "Library",
       "Fit to view",
@@ -36,9 +35,14 @@ describe("ToolBar", () => {
       "Redo",
       "Fill hydrogens",
     ]);
+    // Hint text, then the shortcut
     expect(
-      wrapper.findAll('[data-testid="tooltip"]').map((t) => t.text()),
-    ).toContain("Library of common molecules");
+      wrapper
+        .findAll('[data-testid="tooltip"]')
+        .some((t) =>
+          t.text().startsWith("Open a molecule: yours, a starter or a file"),
+        ),
+    ).toBe(true);
   });
 
   it("picks the display mode from a pop-out menu", async () => {

@@ -15,11 +15,13 @@ import { useDisplayStore } from "./stores/display";
 import { useInteractionStore } from "./stores/interaction";
 import { useLibraryStore } from "./stores/library";
 import { useMoleculeStore } from "./stores/molecule";
+import { useSavedStore } from "./stores/saved";
 import AtomMenu from "./ui/AtomMenu.vue";
 import BondMenu from "./ui/BondMenu.vue";
 import ChooseBanner from "./ui/ChooseBanner.vue";
 import DialogTransition from "./ui/DialogTransition.vue";
 import LibraryDialog from "./ui/LibraryDialog.vue";
+import SaveDialog from "./ui/SaveDialog.vue";
 import StartScreen from "./ui/StartScreen.vue";
 import ToolBar from "./ui/ToolBar.vue";
 import ToastHost from "./ui/ToastHost.vue";
@@ -38,6 +40,7 @@ let experience: Experience | null = null;
 let disconnect: (() => void) | null = null;
 
 const library = useLibraryStore();
+const saved = useSavedStore();
 
 // Restore before the first render, so the start screen never flashes up
 // ahead of a saved molecule. A ?demo=… URL (development only) wins.
@@ -160,6 +163,10 @@ onBeforeUnmount(() => {
 
   <DialogTransition>
     <LibraryDialog v-if="library.isOpen" />
+  </DialogTransition>
+
+  <DialogTransition>
+    <SaveDialog v-if="saved.editor" :key="saved.editor.kind" />
   </DialogTransition>
 
   <ToastHost />

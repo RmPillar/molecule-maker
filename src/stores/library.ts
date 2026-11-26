@@ -16,8 +16,9 @@ export type LibraryPurpose =
   | { readonly kind: "attach"; readonly atomId: AtomId };
 
 /**
- * The library dialog: My molecules, the starter molecules, or a file. A pick
- * either replaces the molecule or is attached to an atom.
+ * The library dialog, which is also how molecules are opened: My molecules,
+ * the starter molecules, or a file. A pick either replaces the molecule or
+ * is attached to an atom.
  */
 export const useLibraryStore = defineStore("library", () => {
   const molecule = useMoleculeStore();
@@ -58,15 +59,23 @@ export const useLibraryStore = defineStore("library", () => {
     use(saved.molecule);
   }
 
+  /** Opens (or attaches) a saved .molecule.json file */
+  async function openFile(file: File) {
+    const result = await readMoleculeFile(file);
+    if (!result.ok) {
+      toast.show(`Couldn't open ${file.name}: ${result.error}`, "error");
+      return;
+    }
+    const loading = purpose.value.kind === "load";
+    use(result.molecule);
+    if (loading) {
+      toast.show(`Opened ${file.name}`);
+    }
+  }
+
+  /** Shows the browser's file picker */
   function pickFile() {
-    pickMoleculeFile(async (file) => {
-      const result = await readMoleculeFile(file);
-      if (result.ok) {
-        use(result.molecule);
-      } else {
-        toast.show(`Couldn't open ${file.name}: ${result.error}`, "error");
-      }
-    });
+    pickMoleculeFile((file) => void openFile(file));
   }
 
   /** Closes the dialog; the next pick (e.g. from the start screen) loads */
@@ -93,6 +102,7 @@ export const useLibraryStore = defineStore("library", () => {
     loadingId,
     pick,
     pickSaved,
+    openFile,
     pickFile,
     open,
     openForAttach,

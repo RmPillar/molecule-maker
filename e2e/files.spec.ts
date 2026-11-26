@@ -75,9 +75,14 @@ test("saves to a file and opens it again", async ({ page }) => {
   await page.getByRole("button", { name: "New molecule" }).click();
   await expect(page.getByTestId("start-screen")).toBeVisible();
 
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   const choosing = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Open" }).click();
+  await page
+    .getByTestId("library-dialog")
+    .getByRole("button", { name: "Open a file…" })
+    .click();
   await (await choosing).setFiles(path);
+  await expect(page.getByTestId("library-dialog")).toBeHidden();
 
   await expect(page.getByTestId("molecule-name")).toHaveText("propan-2-one");
   await expect(page.getByTestId("toast")).toContainText("Opened");
@@ -89,11 +94,13 @@ test("explains why a file can't be opened", async ({ page }) => {
   await expect(page.getByTestId("start-screen")).toBeHidden();
   await expect(page.getByTestId("molecule-name")).toHaveText("methane");
 
-  const choosing = page.waitForEvent("filechooser");
-  // Playwright enables chooser interception asynchronously; an instant
-  // keypress can beat it, so make one round-trip to the page first
-  await page.evaluate(() => 0);
+  // ⌘O opens the library, which offers files too
   await page.keyboard.press("ControlOrMeta+o");
+  const choosing = page.waitForEvent("filechooser");
+  await page
+    .getByTestId("library-dialog")
+    .getByRole("button", { name: "Open a file…" })
+    .click();
   await (
     await choosing
   ).setFiles({
@@ -127,6 +134,10 @@ test("saves to My molecules without downloading", async ({ page }) => {
 
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("menuitem", { name: /Save to My molecules/ }).click();
+  await page
+    .getByTestId("save-dialog")
+    .getByRole("button", { name: "Save" })
+    .click();
   await expect(page.getByTestId("toast")).toHaveText(
     /Saved methane to My molecules/,
   );
@@ -161,10 +172,15 @@ test("⌘S saves to My molecules and ⇧⌘S downloads", async ({ page }) => {
   await page.evaluate(() => 0);
 
   await page.keyboard.press("ControlOrMeta+s");
+  // Enter in the name field saves
+  await expect(page.getByTestId("save-dialog")).toBeVisible();
+  await page.keyboard.press("Enter");
   await expect(page.getByTestId("toast")).toHaveText(
     /Saved methane to My molecules/,
   );
 
+  // Shortcuts are ignored while typing, so let the dialog finish closing
+  await expect(page.getByTestId("save-dialog")).toBeHidden();
   const downloading = page.waitForEvent("download");
   await page.keyboard.press("ControlOrMeta+Shift+s");
   expect((await downloading).suggestedFilename()).toBe("methane.molecule.json");
@@ -184,4 +200,48 @@ test("the library has biological molecules in their own sections", async ({
   await expect(page.getByTestId("molecule-name")).toHaveText(
     "aminoacetic acid",
   );
+});
+
+test("names and describes a saved molecule, and edits it in the library", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("menuitem", { name: /Save to My molecules/ }).click();
+
+  const dialog = page.getByTestId("save-dialog");
+  const name = dialog.getByLabel("Name");
+  await expect(name).toHaveValue("methane");
+  await name.fill("Marsh gas");
+  await dialog.getByLabel(/Description/).fill("Bubbles up from bogs");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("toast")).toHaveText(
+    /Saved Marsh gas to My molecules/,
+  );
+
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const library = page.getByTestId("library-dialog");
+  const card = library.getByTestId("saved-list").getByRole("listitem");
+  await expect(card).toContainText("Marsh gas");
+  await expect(card).toContainText("Bubbles up from bogs");
+
+  // Edit from the library; Escape and Cancel leave it as it was
+  await card.getByRole("button", { name: "Edit Marsh gas" }).click();
+  await expect(dialog).toContainText("Edit saved molecule");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(library).toBeVisible();
+
+  await card.getByRole("button", { name: "Edit Marsh gas" }).click();
+  await dialog.getByLabel("Name").fill("Methane");
+  await dialog.getByLabel(/Description/).fill("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(card).toContainText("Methane");
+  await expect(card.getByTestId("saved-description")).toHaveCount(0);
+
+  // An empty name can't be saved
+  await card.getByRole("button", { name: "Edit Methane" }).click();
+  await dialog.getByLabel("Name").fill("  ");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
 });

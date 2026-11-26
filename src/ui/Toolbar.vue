@@ -101,27 +101,6 @@ const shapeBusy = computed(
         <path d="M11 2.5v5h5M10 10v5M7.5 12.5h5" />
       </svg>
     </ToolButton>
-    <ToolButton
-      label="Open"
-      hint="Open a saved molecule"
-      :shortcut="`${mod}O`"
-      @click="files.pickFile()"
-    >
-      <svg
-        viewBox="0 0 20 20"
-        class="h-5 w-5"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.6"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path
-          d="M2.5 6V15a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V8a1.5 1.5 0 0 0-1.5-1.5H10L8 4H4a1.5 1.5 0 0 0-1.5 1.5z"
-        />
-      </svg>
-    </ToolButton>
     <ToolMenu
       label="Save"
       hint="Save or download"
@@ -145,7 +124,8 @@ const shapeBusy = computed(
     </ToolMenu>
     <ToolButton
       label="Library"
-      hint="Library of common molecules"
+      hint="Open a molecule: yours, a starter or a file"
+      :shortcut="`${mod}O`"
       @click="library.open()"
     >
       <!-- Books on a shelf -->

@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import { useDisplayStore } from "../stores/display";
 import { useInteractionStore } from "../stores/interaction";
+import { useLibraryStore } from "../stores/library";
 import { useFileActions } from "./useFileActions";
 
 /**
@@ -11,6 +12,7 @@ export function useShortcuts() {
   const interaction = useInteractionStore();
   const files = useFileActions();
   const display = useDisplayStore();
+  const library = useLibraryStore();
 
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement | null;
@@ -36,7 +38,7 @@ export function useShortcuts() {
       }
     } else if (mod && key === "o") {
       event.preventDefault();
-      files.pickFile();
+      library.open();
     } else if (mod && key === "y") {
       event.preventDefault();
       interaction.redo();

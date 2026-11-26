@@ -27,7 +27,7 @@ test("nudges a tooltip that would run off the screen", async ({ page }) => {
   // Narrow enough for the toolbar to reach the screen's edges
   await page.setViewportSize({ width: 460, height: 800 });
   await open(page);
-  const button = page.getByRole("button", { name: "Open", exact: true });
+  const button = page.getByRole("button", { name: "New molecule" });
   await button.hover();
   const tooltip = button.locator("..").getByTestId("tooltip");
   await expect(tooltip).toHaveCSS("opacity", "1");

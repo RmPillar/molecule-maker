@@ -106,6 +106,7 @@ describe("My molecules storage", () => {
       {
         id: "a",
         name: "ethanoic acid",
+        description: "Vinegar's acid",
         formula: "C2H4O2",
         savedAt: 1_700_000_000_000,
         molecule: DEMOS.ethanoicAcid!(),
@@ -123,6 +124,7 @@ describe("My molecules storage", () => {
         {
           id: "a",
           name: "hexane",
+          description: "",
           formula: "C6H14",
           savedAt: 1,
           molecule: DEMOS.hexane!(),
@@ -145,6 +147,30 @@ describe("My molecules storage", () => {
 
     storage.setItem("molecule-maker:saved", "not json");
     expect(readSaved(storage)).toEqual([]);
+  });
+});
+
+describe("My molecules from before descriptions", () => {
+  it("reads them with an empty description", () => {
+    const storage = memoryStorage();
+    writeSaved(
+      [
+        {
+          id: "a",
+          name: "hexane",
+          description: "gone",
+          formula: "C6H14",
+          savedAt: 1,
+          molecule: DEMOS.hexane!(),
+        },
+      ],
+      storage,
+    );
+    const stored = JSON.parse(storage.getItem("molecule-maker:saved")!);
+    delete stored[0].description;
+    storage.setItem("molecule-maker:saved", JSON.stringify(stored));
+
+    expect(readSaved(storage)[0]!.description).toBe("");
   });
 });
 

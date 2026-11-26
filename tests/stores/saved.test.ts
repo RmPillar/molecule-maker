@@ -14,8 +14,8 @@ describe("saved store", () => {
 
   it("adds to the top, named by the formula when there's no name", () => {
     const saved = useSavedStore();
-    saved.save(createMolecule("C"), "methane");
-    saved.save(createMolecule("O"), null);
+    saved.save(createMolecule("C"), { name: "methane", description: "" });
+    saved.save(createMolecule("O"));
 
     expect(saved.molecules.map((entry) => entry.name)).toEqual([
       "H2O",
@@ -30,12 +30,15 @@ describe("saved store", () => {
     const saved = useSavedStore();
     const ethanol = new Builder("C");
     ethanol.add(ethanol.add(1), "O");
-    saved.save(ethanol.molecule, "ethanol");
-    saved.save(createMolecule("N"), null);
-    saved.save(renumber(ethanol.molecule, 50), "ethanol");
+    saved.save(ethanol.molecule, { name: "ethanol", description: "" });
+    saved.save(createMolecule("N"));
+    saved.save(renumber(ethanol.molecule, 50), {
+      name: "my ethanol",
+      description: "",
+    });
 
     expect(saved.molecules.map((entry) => entry.name)).toEqual([
-      "ethanol",
+      "my ethanol",
       "H3N",
     ]);
   });
@@ -46,11 +49,79 @@ describe("saved store", () => {
     for (let length = 0; length <= MAX_SAVED; length++) {
       const chain = new Builder("C");
       chain.chain(1, length);
-      saved.save(chain.molecule, null);
+      saved.save(chain.molecule);
     }
     expect(saved.molecules).toHaveLength(MAX_SAVED);
 
     saved.remove(saved.molecules[0]!.id);
     expect(saved.molecules).toHaveLength(MAX_SAVED - 1);
+  });
+
+  it("keeps a description, trimmed, and an entry's id when saved again", () => {
+    const saved = useSavedStore();
+    saved.save(createMolecule("C"), {
+      name: "  gas  ",
+      description: "  From the hob  ",
+    });
+    const id = saved.molecules[0]!.id;
+    saved.save(createMolecule("C"), { name: "methane", description: "" });
+
+    expect(saved.molecules).toHaveLength(1);
+    expect(saved.molecules[0]).toMatchObject({ id, name: "methane" });
+    expect(readSaved()[0]!.description).toBe("");
+
+    saved.save(createMolecule("C"), { name: "gas", description: " hob " });
+    expect(saved.molecules[0]).toMatchObject({
+      name: "gas",
+      description: "hob",
+    });
+  });
+
+  it("opens the save dialog with a suggestion, or the saved details", () => {
+    const saved = useSavedStore();
+    saved.startSaving(createMolecule("C"), "methane");
+    expect(saved.editor).toMatchObject({
+      kind: "new",
+      existingId: null,
+      details: { name: "methane", description: "" },
+    });
+
+    expect(saved.submit({ name: "Marsh gas", description: "Bubbles" })).toBe(
+      true,
+    );
+    expect(saved.editor).toBeNull();
+    const id = saved.molecules[0]!.id;
+
+    // Saving it again starts from what's saved, and updates it
+    saved.startSaving(createMolecule("C"), "methane");
+    expect(saved.editor).toMatchObject({
+      existingId: id,
+      details: { name: "Marsh gas", description: "Bubbles" },
+    });
+    saved.cancelEditing();
+    expect(saved.editor).toBeNull();
+    expect(saved.molecules).toHaveLength(1);
+  });
+
+  it("edits a saved molecule's name and description", () => {
+    const saved = useSavedStore();
+    saved.save(createMolecule("O"), { name: "water", description: "" });
+    const id = saved.molecules[0]!.id;
+
+    saved.startEditing(id);
+    expect(saved.editor).toMatchObject({
+      kind: "edit",
+      details: { name: "water", description: "" },
+    });
+    saved.submit({ name: "Ice, melted", description: "H₂O" });
+
+    expect(saved.molecules[0]).toMatchObject({
+      id,
+      name: "Ice, melted",
+      description: "H₂O",
+    });
+    // An empty name falls back to the formula
+    saved.update(id, { name: " ", description: "" });
+    expect(saved.molecules[0]!.name).toBe("H2O");
   });
 });

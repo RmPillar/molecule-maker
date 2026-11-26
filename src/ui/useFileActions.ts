@@ -4,9 +4,8 @@ import { useInteractionStore } from "../stores/interaction";
 import { useMoleculeStore } from "../stores/molecule";
 import { useSavedStore } from "../stores/saved";
 import { useToastStore } from "../stores/toast";
-import { pickMoleculeFile, readMoleculeFile } from "./filePicker";
 
-/** New, save to My molecules, download to a file, and open a file */
+/** New, save to My molecules, and download to a file (opening is in the library) */
 export function useFileActions() {
   const molecule = useMoleculeStore();
   const interaction = useInteractionStore();
@@ -39,34 +38,14 @@ export function useFileActions() {
     toast.show(`Downloaded ${name}`);
   }
 
-  /** Saves the molecule to My molecules (kept in this browser) */
+  /** Asks for a name and description, then saves to My molecules */
   function saveToLibrary() {
     if (molecule.isEmpty) {
       return;
     }
-    const name = info.name ?? "the molecule";
-    if (saved.save(molecule.molecule, info.name)) {
-      toast.show(`Saved ${name} to My molecules`);
-    } else {
-      toast.show(`Couldn't save ${name} to My molecules`, "error");
-    }
-  }
-
-  async function openFile(file: File) {
-    const result = await readMoleculeFile(file);
-    if (!result.ok) {
-      toast.show(`Couldn't open ${file.name}: ${result.error}`, "error");
-      return;
-    }
     interaction.cancel();
-    molecule.load(result.molecule);
-    toast.show(`Opened ${file.name}`);
+    saved.startSaving(molecule.molecule, info.name);
   }
 
-  /** Shows the browser's file picker and opens the chosen file */
-  function pickFile() {
-    pickMoleculeFile((file) => void openFile(file));
-  }
-
-  return { newMolecule, download, saveToLibrary, openFile, pickFile };
+  return { newMolecule, download, saveToLibrary };
 }
