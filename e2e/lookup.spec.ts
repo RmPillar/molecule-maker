@@ -25,14 +25,15 @@ test("shows PubChem details for a known compound", async ({ page }) => {
   await atomMenu.getByRole("button", { name: "Add atom or ring" }).click();
   await atomMenu.getByRole("button", { name: "Oxygen" }).click();
 
-  await expect(lookup).toContainText("Known compound");
-  await expect(page.getByTestId("compound-title")).toHaveText("Ethanol");
+  await expect(page.getByTestId("known-compound")).toBeVisible();
+  await expect(page.getByTestId("molecule-name")).toHaveText("ethanol");
   await expect(page.getByTestId("compound-description")).toContainText(
     "primary alcohol",
   );
-  await expect(
-    lookup.getByRole("link", { name: /View on PubChem/ }),
-  ).toHaveAttribute("href", "https://pubchem.ncbi.nlm.nih.gov/compound/702");
+  await expect(page.getByTestId("pubchem-link")).toHaveAttribute(
+    "href",
+    "https://pubchem.ncbi.nlm.nih.gov/compound/702",
+  );
 
   // The panel grows (animated) to fit the details, without clipping them
   const panel = page.getByTestId("info-panel");

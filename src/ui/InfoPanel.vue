@@ -72,7 +72,14 @@ onBeforeUnmount(() => {
     <div class="flex shrink-0 flex-col px-4 pt-4">
       <div class="flex items-start gap-3">
         <h2
-          v-if="info.name"
+          v-if="info.displayName"
+          class="min-w-0 flex-1 text-lg leading-snug font-semibold wrap-break-word"
+          data-testid="display-name"
+        >
+          {{ info.displayName }}
+        </h2>
+        <h2
+          v-else-if="info.name"
           class="min-w-0 flex-1 text-lg leading-snug font-semibold wrap-break-word"
           data-testid="molecule-name"
         >
@@ -86,6 +93,13 @@ onBeforeUnmount(() => {
         >
           Name not available
         </h2>
+        <span
+          v-if="lookup.state.status === 'found'"
+          class="mt-0.5 shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-emerald-300 ring-1 ring-emerald-400/30"
+          data-testid="known-compound"
+        >
+          Known compound
+        </span>
         <button
           type="button"
           class="-mt-0.5 -mr-1.5 shrink-0 rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
@@ -111,26 +125,47 @@ onBeforeUnmount(() => {
           </svg>
         </button>
       </div>
+      <!-- The systematic name, beneath the friendlier one leading -->
+      <p
+        v-if="info.displayName && info.name"
+        class="text-sm leading-snug text-zinc-400 wrap-break-word"
+        data-testid="molecule-name"
+      >
+        {{ info.name }}
+      </p>
       <p v-if="info.nameFromPubChem" class="text-xs text-zinc-500">
         IUPAC name from PubChem
       </p>
 
-      <dl class="mt-2 flex gap-5 text-sm">
-        <div>
-          <dt class="sr-only">Formula</dt>
-          <dd class="font-medium tabular-nums" data-testid="formula">
-            <template v-for="part in info.formula" :key="part.symbol">
-              {{ part.symbol }}<sub v-if="part.count > 1">{{ part.count }}</sub>
-            </template>
-          </dd>
-        </div>
-        <div>
-          <dt class="sr-only">Molar mass</dt>
-          <dd class="text-zinc-400 tabular-nums">
-            {{ info.mass.toFixed(2) }} g/mol
-          </dd>
-        </div>
-      </dl>
+      <div class="mt-2 flex items-baseline gap-5 text-sm">
+        <dl class="flex gap-5">
+          <div>
+            <dt class="sr-only">Formula</dt>
+            <dd class="font-medium tabular-nums" data-testid="formula">
+              <template v-for="part in info.formula" :key="part.symbol">
+                {{ part.symbol
+                }}<sub v-if="part.count > 1">{{ part.count }}</sub>
+              </template>
+            </dd>
+          </div>
+          <div>
+            <dt class="sr-only">Molar mass</dt>
+            <dd class="text-zinc-400 tabular-nums">
+              {{ info.mass.toFixed(2) }} g/mol
+            </dd>
+          </div>
+        </dl>
+        <a
+          v-if="lookup.state.status === 'found'"
+          :href="lookup.state.compound.pageUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ml-auto shrink-0 text-xs text-sky-300 hover:text-sky-200 hover:underline"
+          data-testid="pubchem-link"
+        >
+          View on PubChem ↗
+        </a>
+      </div>
     </div>
 
     <!-- Shrinks to fit the panel's max height, then scrolls; the panel's
@@ -148,7 +183,7 @@ onBeforeUnmount(() => {
           v-if="info.diagram"
           class="mt-3 flex h-36 items-center justify-center rounded-lg bg-white/5 p-2 text-zinc-100"
           role="img"
-          :aria-label="`Structure diagram of ${info.name ?? 'the molecule'}`"
+          :aria-label="`Structure diagram of ${info.displayName ?? info.name ?? 'the molecule'}`"
           data-testid="structure-diagram"
         >
           <StructureDrawing :diagram="info.diagram" :scale="DIAGRAM_SCALE" />
@@ -160,7 +195,11 @@ onBeforeUnmount(() => {
           counted as hydrogen
         </p>
 
+        <!-- Hidden rather than removed, so the live region keeps announcing -->
         <div
+          v-show="
+            lookup.state.status !== 'found' || lookup.state.compound.description
+          "
           class="mt-3 border-t border-white/10 pt-3 text-sm"
           role="status"
           aria-live="polite"
@@ -178,33 +217,9 @@ onBeforeUnmount(() => {
           </p>
 
           <template v-else-if="lookup.state.status === 'found'">
-            <div class="flex">
-              <div class="min-w-0">
-                <span
-                  class="inline-block rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300 ring-1 ring-emerald-400/30"
-                >
-                  Known compound
-                </span>
-                <p
-                  class="mt-1 font-medium wrap-break-word"
-                  data-testid="compound-title"
-                >
-                  {{ lookup.state.compound.title }}
-                </p>
-                <a
-                  :href="lookup.state.compound.pageUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-xs text-sky-300 hover:text-sky-200 hover:underline"
-                >
-                  View on PubChem ↗
-                </a>
-              </div>
-            </div>
-
             <template v-if="lookup.state.compound.description">
               <p
-                class="mt-3 leading-relaxed text-zinc-300"
+                class="leading-relaxed text-zinc-300"
                 data-testid="compound-description"
               >
                 {{ lookup.state.compound.description.text }}

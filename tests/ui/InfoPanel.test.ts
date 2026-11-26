@@ -40,6 +40,21 @@ describe("InfoPanel", () => {
     expect(wrapper.text()).toContain("4 empty slots are counted as hydrogen");
   });
 
+  it("leads with a common name, with the IUPAC name beneath", async () => {
+    const wrapper = mount(InfoPanel);
+    expect(wrapper.find('[data-testid="display-name"]').exists()).toBe(false);
+
+    useLookupStore().state = {
+      status: "found",
+      compound: { ...compound, cid: 297, title: "Marsh gas" },
+    };
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="display-name"]').text()).toBe(
+      "Marsh gas",
+    );
+    expect(wrapper.get('[data-testid="molecule-name"]').text()).toBe("methane");
+  });
+
   it("shows each lookup state", async () => {
     const lookup = useLookupStore();
     const wrapper = mount(InfoPanel);
@@ -60,13 +75,12 @@ describe("InfoPanel", () => {
 
     lookup.state = { status: "found", compound };
     await wrapper.vm.$nextTick();
-    expect(section().text()).toContain("Known compound");
-    expect(section().get('[data-testid="compound-title"]').text()).toBe(
-      "Ethanol",
+    expect(wrapper.get('[data-testid="known-compound"]').text()).toBe(
+      "Known compound",
     );
-    expect(section().get('a[href*="compound/702"]').attributes("target")).toBe(
-      "_blank",
-    );
+    expect(
+      wrapper.get('[data-testid="pubchem-link"]').attributes("target"),
+    ).toBe("_blank");
   });
 
   it("shows the whole description in a scrolling details area", () => {

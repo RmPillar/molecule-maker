@@ -21,7 +21,7 @@ test("picks R or S for a stereocentre, and the name and lookup follow", async ({
 
   const name = page.getByTestId("molecule-name");
   await expect(name).toHaveText("(2S)-2-aminopropanoic acid");
-  await expect(page.getByTestId("compound-title")).toHaveText("L-Alanine");
+  await expect(page.getByTestId("display-name")).toHaveText("L-Alanine");
 
   // Alanine arrives after the starting carbon: its α-carbon is atom 3
   const menu = page.getByTestId("atom-menu");

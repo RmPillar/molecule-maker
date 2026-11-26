@@ -5,8 +5,16 @@ import {
   cameraNear,
   cameraProjectionMatrix,
   cameraProjectionMatrixInverse,
+  asin,
+  atan,
+  clamp,
   color,
+  cross,
+  dFdx,
+  dFdy,
   dot,
+  length,
+  min,
   float,
   max,
   modelScale,
@@ -90,9 +98,14 @@ const OUTLINE_COLOR = 0x18181b;
 const HIGHLIGHT_OUTLINE_COLOR = 0x2563eb;
 
 /** Outline thickness in CSS pixels */
-const ATOM_OUTLINE_PX = 3.5;
+const ATOM_OUTLINE_PX = 2.5;
 // Thinner on bonds so double/triple bond strands stay distinct
-const BOND_OUTLINE_PX = 2.25;
+const BOND_OUTLINE_PX = 1.25;
+/**
+ * Scale taking the atom sphere mesh (40 × 24 segments) from touching the true
+ * sphere at its vertices to fully enclosing it, faces included
+ */
+const SPHERE_FACET_COVER = 1.01;
 
 /** One tint per piece when choosing which side to keep (avoids red and blue) */
 export const FRAGMENT_COLORS = [0x22c55e, 0xf59e0b, 0xa855f7, 0x06b6d4];
@@ -191,9 +204,15 @@ function surface(baseColor: ColorUniform, options: SurfaceOptions = {}) {
 }
 
 /**
- * Atoms draw their own outline. The sphere is enlarged on screen by the
- * outline width; each fragment casts its view ray at the true sphere. Hits
- * are shaded with the exact sphere normal; misses form the ring.
+ * Atoms draw their own outline. The sphere is enlarged on screen by more than
+ * the outline width; each fragment casts its view ray at the true sphere.
+ * Hits are shaded with the exact sphere normal; misses within the outline
+ * width of the sphere's silhouette form the ring, the rest are dropped.
+ *
+ * The ring's width is measured per fragment rather than taken from the mesh:
+ * the faceted mesh sits inside the true sphere between vertices, and up close
+ * perspective shows more of the sphere than its widest vertices, both of
+ * which would thin the ring as the camera zooms in.
  *
  * For depth the whole atom, ring included, is a flat disc at the sphere's
  * front-most point. A bond tilted even slightly towards the camera really
@@ -212,13 +231,26 @@ function atomSurface(
 ) {
   const { base, glow } = shading(baseColor, { tint, state, highlightable });
   const material = toonMaterial();
+  // The ring's outer edge is soft; with MSAA this antialiases it
+  material.alphaToCoverage = true;
 
-  // Vertex: push outwards in screen space, and recover the pushed point's
-  // view-space position so the fragment knows its exact ray
-  const toClip = cameraProjectionMatrix.mul(modelViewMatrix);
-  const clip = toClip.mul(vec4(positionLocal, 1));
+  const centre = modelViewMatrix.mul(vec4(0, 0, 0, 1)).xyz;
+  const radius = modelScale.x;
+  const distance = length(centre);
+
+  // Vertex: grow the mesh to cover the sphere's true silhouette (facets and
+  // perspective), then push outwards in screen space past the outline width.
+  // Recover the pushed point's view-space position so the fragment knows its
+  // exact ray
+  const sinSilhouette = min(radius.div(distance), 0.99);
+  const cover = float(SPHERE_FACET_COVER).div(
+    sqrt(float(1).sub(sinSilhouette.mul(sinSilhouette))),
+  );
+  const clip = cameraProjectionMatrix
+    .mul(modelViewMatrix)
+    .mul(vec4(positionLocal.mul(cover), 1));
   const expanded = vec4(
-    clip.xy.add(screenOffset(ATOM_OUTLINE_PX).mul(clip.w)),
+    clip.xy.add(screenOffset(ATOM_OUTLINE_PX + 2).mul(clip.w)),
     clip.z,
     clip.w,
   );
@@ -227,8 +259,6 @@ function atomSurface(
   const rayPoint = varying(unprojected.xyz.div(unprojected.w));
 
   // Fragment: ray from the camera (view-space origin) against the sphere
-  const centre = modelViewMatrix.mul(vec4(0, 0, 0, 1)).xyz;
-  const radius = modelScale.x;
   const direction = normalize(rayPoint);
   const along = dot(direction, centre);
   const discriminant = along
@@ -237,6 +267,23 @@ function atomSurface(
     .add(radius.mul(radius));
   const hits = discriminant.greaterThanEqual(0);
   const hit = direction.mul(along.sub(sqrt(max(discriminant, 0))));
+
+  // How far the ray passes outside the silhouette, as an angle, then in
+  // pixels using how fast that angle changes across the screen
+  const outside = atan(length(cross(direction, centre)), along).sub(
+    asin(sinSilhouette),
+  );
+  const perPixel = length(vec2(dFdx(outside), dFdy(outside)));
+  const pixelsOutside = outside.div(max(perPixel, 1e-7));
+  material.opacityNode = select(
+    hits,
+    float(1),
+    clamp(
+      float(ATOM_OUTLINE_PX).mul(screenDPR).sub(pixelsOutside).add(0.5),
+      0,
+      1,
+    ),
+  );
 
   material.normalNode = select(
     hits,

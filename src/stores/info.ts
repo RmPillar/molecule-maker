@@ -4,16 +4,19 @@ import type { StructureDiagram } from "../chem/chemistry";
 import { chemClient } from "../chem/services";
 import { molarMass, molecularFormula } from "../core/formula";
 import { fillableSlots } from "../core/menus";
+import { structureKey } from "../core/serialise";
 import { compoundKey } from "../core/stereo";
 import { iupacName, type StereoLabels } from "../core/naming/namer";
 import { useLookupStore } from "./lookup";
 import { useMoleculeStore } from "./molecule";
+import { useSavedStore } from "./saved";
 import { useStereoStore } from "./stereo";
 
 /** Everything the info panel shows about the current molecule */
 export const useInfoStore = defineStore("info", () => {
   const molecule = useMoleculeStore();
   const lookup = useLookupStore();
+  const saved = useSavedStore();
 
   const stereo = useStereoStore();
 
@@ -61,6 +64,29 @@ export const useInfoStore = defineStore("info", () => {
   const nameFromPubChem = computed(
     () => !localName.value && name.value !== null,
   );
+  /**
+   * A friendlier name to lead with: what the user saved this structure as,
+   * or PubChem's common name ("Histidine"). Null when neither adds anything
+   * beyond the systematic name.
+   */
+  const displayName = computed(() => {
+    const key = structureKey(molecule.molecule);
+    const entry = saved.molecules.find(
+      (s) => structureKey(s.molecule) === key,
+    );
+    // Saving without a name stores the formula, which isn't a chosen name
+    if (entry && entry.name !== entry.formula) {
+      return entry.name;
+    }
+    if (lookup.state.status !== "found") {
+      return null;
+    }
+    const { title, iupacName } = lookup.state.compound;
+    const systematic = [name.value, iupacName].map((n) => n?.toLowerCase());
+    return title.startsWith("CID ") || systematic.includes(title.toLowerCase())
+      ? null
+      : title;
+  });
   const formula = computed(() => molecularFormula(molecule.molecule));
   const mass = computed(() => molarMass(molecule.molecule));
   const emptySlots = computed(() => fillableSlots(molecule.molecule));
@@ -91,6 +117,7 @@ export const useInfoStore = defineStore("info", () => {
 
   return {
     name,
+    displayName,
     localName,
     nameFromPubChem,
     formula,

@@ -11,6 +11,7 @@ vi.mock("../../src/chem/services", () => ({
 const { useInfoStore } = await import("../../src/stores/info");
 const { useLookupStore } = await import("../../src/stores/lookup");
 const { useMoleculeStore } = await import("../../src/stores/molecule");
+const { useSavedStore } = await import("../../src/stores/saved");
 
 describe("info store", () => {
   beforeEach(() => {
@@ -92,5 +93,66 @@ describe("info store", () => {
 
     expect(info.name).toBe("methane");
     expect(info.nameFromPubChem).toBe(false);
+  });
+
+  it("leads with PubChem's common name when it differs from the IUPAC one", () => {
+    const molecule = useMoleculeStore();
+    const info = useInfoStore();
+    const lookupStore = useLookupStore();
+    molecule.reset(new Builder("C").molecule);
+    const compound = {
+      cid: 297,
+      title: "Methane",
+      iupacName: "methane",
+      description: null,
+      pageUrl: "",
+    };
+
+    lookupStore.state = { status: "found", compound };
+    expect(info.displayName).toBeNull();
+
+    lookupStore.state = {
+      status: "found",
+      compound: { ...compound, title: "Marsh gas" },
+    };
+    expect(info.displayName).toBe("Marsh gas");
+    expect(info.name).toBe("methane");
+
+    lookupStore.state = {
+      status: "found",
+      compound: { ...compound, title: "CID 297" },
+    };
+    expect(info.displayName).toBeNull();
+  });
+
+  it("prefers the name the user saved this structure as", () => {
+    const molecule = useMoleculeStore();
+    const info = useInfoStore();
+    const saved = useSavedStore();
+    const lookupStore = useLookupStore();
+    molecule.start("C");
+    lookupStore.state = {
+      status: "found",
+      compound: {
+        cid: 297,
+        title: "Marsh gas",
+        iupacName: "methane",
+        description: null,
+        pageUrl: "",
+      },
+    };
+
+    // Saved without a name: the stored formula isn't a chosen name
+    saved.save(molecule.molecule);
+    expect(info.displayName).toBe("Marsh gas");
+
+    saved.save(molecule.molecule, { name: "My gas", description: "" });
+    expect(info.displayName).toBe("My gas");
+
+    // Only while the structure still matches
+    molecule.addAtom(1, "O");
+    lookupStore.state = { status: "loading" };
+    expect(info.displayName).toBeNull();
+    expect(info.name).toBe("methanol");
   });
 });
