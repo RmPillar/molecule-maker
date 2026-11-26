@@ -219,14 +219,140 @@ Tests are written alongside each phase, not at the end.
 7. **PubChem:** client, caching, info panel.
 8. **Persistence and library:** save/load/autosave, starter library, start screen.
 9. **Polish:** camera framing, menu animations, end-to-end tests. (Deploy to Vercel later.)
+10. **Stereochemistry:** optional R/S and E/Z (see below).
+11. **Ions and salts:** charges, metal ions, multi-piece molecules (see below).
 
 Each phase ends with something usable in the browser.
 
+## Stereochemistry and ions (phases 10–11)
+
+### Phase 10: Stereochemistry
+
+**What the user gets.** Stereocentres and stereo double bonds start *unspecified*, as now. On an
+atom that is a stereocentre, the atom menu shows "Stereo: R · S · Unspecified"; on a double bond
+that can be cis/trans, the bond menu shows "E · Z · Unspecified". The choice shows in both 3D views
+and the 2D diagram (wedge and hash bonds), names gain descriptors ("(2S)-2-aminopropanoic acid",
+"(2E)-but-2-ene"), and PubChem looks up the exact isomer (L-alanine, D-glucose, oleic acid).
+
+**Data model.** Stored geometrically, not as R/S, because R/S can change when a distant edit
+changes CIP priorities while the shape stays the same.
+
+- `Atom.parity?: "cw" | "ccw"`: looking from the lowest-id neighbour, the others in ascending id
+  order run clockwise or anticlockwise (the SMILES @/@@ idea). A single implicit hydrogen (empty
+  slot) counts as a neighbour with id 0.
+- `Bond.stereo?: "cis" | "trans"`, on a double bond: the relation between the lowest-id neighbour
+  at each end (an implicit H counts as id 0).
+- R/S and E/Z are derived for display and naming. Choosing "R" picks whichever parity gives R.
+
+**Keeping stereo through edits** (`core/stereo.ts`, pure and unit-tested):
+
+- An explicit H or new atom taking an implicit hydrogen's place (add atom, Fill H, attach, bond to
+  another atom) keeps the shape: its parity is remapped by permutation parity.
+- An edit that means the stereo can't exist clears it: two identical substituents, three or fewer
+  neighbours, the bond order changes, a stereocentre gains a double bond.
+- Undo and redo restore it with everything else.
+- Whether a centre or bond is *stereogenic* needs canonical ranking, so the chemistry worker
+  reports it: a new `stereo` request returns stereocentres, stereo bonds and their CIP labels,
+  fetched after each structural edit like the diagram. Menus use the latest result. A stored
+  parity on a non-stereogenic atom is dropped.
+
+**Layouts.**
+
+- Realistic: the worker builds the OCL molecule with `setAtomParity` / `setBondParity` from our
+  data, so the conformer is the right isomer.
+- Simple: after the textbook layout, each specified stereocentre's handedness is checked (signed
+  volume of three neighbours). If it's wrong, one substituent branch is mirrored through the plane
+  of the other three. For E/Z, the branch on one end is mirrored across the double bond's axis.
+  Mode switches keep their glide animation.
+- 2D diagram: parities set on the OCL molecule, then `setStereoBondsFromParity` adds wedges.
+
+**Naming.** The namer exposes each atom's locant in the chosen numbering. Descriptors come from
+the worker's CIP labels: "(2R,3S)-…", "(2E)-…", in front of the whole name per P-93. Numbering
+ties are then broken by R before S, Z before E (P-31.1.4.3.4). A molecule with an unspecified
+stereocentre gets no descriptor for it (as now).
+
+**PubChem.** Isomeric SMILES carry the stereo, so specified molecules find their exact CID.
+
+**Files and storage.** Version 2 of the file format adds `parity` and `stereo`; version 1 files
+still open (no stereo). Autosave and My molecules use the same format.
+
+**Library.** Starter SMILES gain their real stereo: L-amino acids, D-sugars, cis oleic acid,
+cholesterol, adrenaline, etc. Library tests check the names with descriptors.
+
+### Phase 11: Ions and salts
+
+**What the user gets.** Atoms can carry a charge, set with a "Charge: −2 −1 0 +1 +2" control in
+the atom menu (only the values that element allows). Separate pieces can be added for salts: a
+new "Add separate atom or ion" in the toolbar's library dialog places a metal ion or any atom near
+the molecule. New elements: sodium, potassium, magnesium and calcium, as ions only (Na⁺, K⁺, Mg²⁺,
+Ca²⁺, no bonds).
+
+**Chemistry rules.** Valence follows the charge, isoelectronically:
+
+| Element | Charges | Bonds by charge |
+| --- | --- | --- |
+| C | −1, 0, +1 | 3, 4, 3 |
+| N, P | −1, 0, +1 | 2, 3, 4 |
+| O, S | −2, −1, 0, +1 | 0, 1, 2, 3 |
+| Halogens | −1, 0 | 0, 1 |
+| H | −1, 0, +1 | 0, 1, 0 |
+| Na, K, Mg, Ca | +1, +1, +2, +2 (fixed) | 0 |
+
+This unlocks charge-separated groups the neutral rules couldn't build: nitro (N⁺–O⁻), phosphate
+(P⁺ with O⁻, so nucleotides and ATP), sulfate and DMSO (S⁺/S²⁺ with O⁻), and zwitterionic amino
+acids. Lowering the bonds an atom can take removes hydrogens if needed (like a bond order change).
+It's refused if heavier bonds would no longer fit.
+
+**Data model.** `Atom.charge?: number` (absent means 0). Molecules may have several pieces. Edits
+that "keep one side" only apply when removing an atom splits a piece, not to separate ions.
+
+**Display.**
+
+- Charged atoms get a badge ("+", "−", "2+", "2−") pinned to their upper edge, facing the camera.
+  It's a sprite with a canvas-drawn flat badge, depth-tested, sized in screen pixels like the
+  outlines.
+- Their outline is tinted: blue for positive, red for negative. It fades with the theme like
+  other colours.
+- The info panel formula shows the net charge (C₂H₃O₂⁻), and salts are written ion by ion (NaCl,
+  C₂H₃NaO₂).
+
+**Layouts.** Simple lays each piece out separately. Realistic generates each piece's conformer.
+Counter-ions are then placed next to the atom carrying the opposite charge (about 2.8 Å),
+otherwise beside the molecule.
+
+**Naming** (local namer, extended):
+
+- Simple anions: chloride, ethanoate (carboxylates), methanolate (alkoxides).
+- Simple cations: ammonium, methanaminium, sodium etc.
+- Salts: cation then anion ("sodium ethanoate").
+- Anything beyond this returns null and PubChem's name shows, as now.
+
+**PubChem, files and library.**
+
+- PubChem: charges and pieces go into the SMILES ("[Na+].CC(=O)[O-]").
+- Files: format version 3 adds `charge`.
+- Library: a new "Ions and salts" section (sodium chloride, sodium ethanoate, ammonium chloride,
+  calcium carbonate, magnesium sulfate). The DNA section gains real nucleotides (dAMP, ATP), and
+  nitro compounds (TNT, nitroglycerin) join "Solvents and plastics".
+
+**Testing (both phases).**
+
+- Unit:
+  - parity remapping through every edit;
+  - valence by charge;
+  - charge edits removing hydrogens;
+  - file round trips (v1 → v3);
+  - namer descriptors and ion names.
+- Worker (node): CIP labels and isomer conformers (signed volume).
+- Browser: setting R/S and E/Z from the menus and seeing the name change; charging an atom and
+  seeing the badge and formula; building a salt; the library's new sections.
+
 ## Out of scope for v1
 
-Stereochemistry (cis/trans, R/S), charges and ions, expanded valence (e.g. SO₄-style sulfur), fused
-and bridged ring naming, esters and amides in the local namer (PubChem will still name them if they
-are known), and removing a bond on its own.
+Expanded valence (sulfur or phosphorus beyond what charges allow), fused and bridged ring naming,
+esters and amides in the local namer (PubChem will still name them if they are known), and removing
+a bond on its own. Stereochemistry and ions are planned above (phases 10–11). Axial chirality,
+atropisomers and stereo on rings beyond what R/S at each centre expresses stay out of scope.
 
 ## Decisions log
 
@@ -290,3 +416,15 @@ are known), and removing a bond on its own.
 - **Library cards and search:** every card in My molecules and the starters shows a structure drawing (`CardDiagram`, same OpenChemLib drawing as the info panel via the shared `StructureDrawing`; starters are parsed from SMILES first, and the chemistry client caches both steps). The library dialog has a name search (case- and accent-insensitive, focused on open; Escape clears it, then closes) that filters both lists and hides empty sections.
 - **Larger starter library (84 molecules):** sections for everyday molecules, solvents and plastics, food/flavour/vitamins, medicines, sugars, fats and metabolism, amino acids (all 20 standard ones), hormones and neurotransmitters, and DNA/RNA building blocks. Each entry is checked in `tests/library.test.ts` for its formula, local name (or null, where PubChem's is shown), SMILES round trip, and a clean simple layout (no stretched bonds, no overlapping atoms). Adding them uncovered two fixes: the namer now cites a substituent's own locant when it carries one group ("2-chloroethyl", "4-hydroxyphenyl"), and ring substituents splay about the ring's true plane (tilted rings had mis-sized side bonds).
 - **Library sections as accordions:** each starter section has a header (chevron, title, count) that opens and closes it with a height animation (grid rows 0fr ↔ 1fr, visibility transitioned so closed content is truly hidden and `inert`). Everyday molecules start open. While searching, every section with a match is open; clearing the search restores what the user had open. Shared by the library dialog and the "Build a molecule" screen.
+- **Stereochemistry (phase 10, done):** as planned, with these implementation choices:
+  - OCL is fed our own SMILES (`core/smiles.ts`: bracket atoms with hydrogen counts and map numbers, @/@@ and / \\), because OCL drops explicit hydrogens and reorders atoms, which makes setting parities directly fragile. Explicit hydrogens are matched back onto the conformer's by their host atom.
+  - A library SMILES's stereo is read into our parities from a 3D conformer of it. Library cards draw straight from SMILES, so they don't queue that work.
+  - Edits keep stereo through `Draft.finish` → `carryStereo`.
+  - Analysis labels are expressed with hydrogens as 0 so they hold whether a hydrogen is explicit or not.
+  - Simple mode:
+    - Flat stereocentres get depth: two small branches tilt out like wedge and hash, a centre with an implied hydrogen becomes a shallow pyramid, and a ring atom's free branch tilts out of the ring.
+    - Stereo double bonds get 120° substituents.
+    - Crowded small branches are swung clear afterwards without changing any configuration.
+  - Known limits:
+    - A ring-fusion CH with an implied hydrogen can't show its hand in simple mode (realistic mode and the 2D diagram do).
+    - Stereo in a substituent gives no local name (PubChem's is shown).

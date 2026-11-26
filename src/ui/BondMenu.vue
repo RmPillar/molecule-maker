@@ -3,12 +3,17 @@ import { computed } from "vue";
 import { bondMenu } from "../core/menus";
 import { useInteractionStore } from "../stores/interaction";
 import { useMoleculeStore } from "../stores/molecule";
+import { useStereoStore } from "../stores/stereo";
+import StereoChoice from "./StereoChoice.vue";
 
 const props = defineProps<{ bondId: number }>();
 
 const interaction = useInteractionStore();
 const molecule = useMoleculeStore();
 const menu = computed(() => bondMenu(molecule.molecule, props.bondId));
+const stereo = useStereoStore();
+/** Set when this double bond can be E or Z */
+const configuration = computed(() => stereo.bond(props.bondId));
 </script>
 
 <template>
@@ -27,6 +32,14 @@ const menu = computed(() => bondMenu(molecule.molecule, props.bondId));
         Changing it breaks the pattern.
       </p>
     </header>
+
+    <StereoChoice
+      v-if="configuration"
+      title="Double bond"
+      :labels="['E', 'Z']"
+      :current="configuration.label"
+      @pick="interaction.setBondStereoLabel"
+    />
 
     <div class="flex flex-col gap-1">
       <button

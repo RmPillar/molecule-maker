@@ -1,6 +1,6 @@
 import type { Vec3 } from "../core/layout/vec";
 import type { AtomId, Molecule } from "../core/molecule";
-import type { StructureDiagram } from "./chemistry";
+import type { StereoAnalysis, StructureDiagram } from "./chemistry";
 
 // Messages between the main thread and the chemistry worker
 
@@ -8,6 +8,8 @@ export type ChemRequest =
   | { id: number; type: "smiles"; molecule: Molecule }
   | { id: number; type: "conformer"; molecule: Molecule }
   | { id: number; type: "diagram"; molecule: Molecule }
+  | { id: number; type: "smilesDiagram"; smiles: string }
+  | { id: number; type: "stereo"; molecule: Molecule }
   | { id: number; type: "parse"; smiles: string };
 
 export interface ChemResults {
@@ -18,6 +20,10 @@ export interface ChemResults {
   parse: Molecule;
   /** A 2D drawing, or null for an empty molecule */
   diagram: StructureDiagram | null;
+  /** A 2D drawing from SMILES */
+  smilesDiagram: StructureDiagram | null;
+  /** Stereocentres and stereo double bonds, with their CIP labels */
+  stereo: StereoAnalysis;
 }
 
 export type ChemResponse =

@@ -5,6 +5,7 @@ import {
   renumber,
   serialise,
 } from "../../src/core/serialise";
+import { createMolecule } from "../../src/core/molecule";
 import { DEMOS } from "../../src/dev/demos";
 import { iupacName } from "../../src/core/naming/namer";
 
@@ -34,7 +35,7 @@ describe("serialise / parseMoleculeFile", () => {
 
     expect(data).toMatchObject({
       format: "molecule-maker",
-      version: 1,
+      version: 2,
       name: "propan-2-ol",
       savedAt: "2026-01-02T03:04:05.000Z",
     });
@@ -52,7 +53,7 @@ describe("serialise / parseMoleculeFile", () => {
   });
 
   it("rejects newer versions", () => {
-    expect(errorOf({ ...valid(), version: 2 })).toMatch(/newer version/);
+    expect(errorOf({ ...valid(), version: 3 })).toMatch(/newer version/);
   });
 
   it("rejects empty or missing molecules", () => {
@@ -144,5 +145,57 @@ describe("fileNameFor", () => {
       "ethane-1,2-diol.molecule.json",
     );
     expect(fileNameFor(null)).toBe("molecule.molecule.json");
+  });
+});
+
+describe("stereo (version 2)", () => {
+  it("round-trips stereocentres and double bond configurations", () => {
+    const butenol = {
+      atoms: [
+        { id: 1, element: "C" },
+        { id: 2, element: "C", parity: "cw" },
+        { id: 3, element: "O" },
+        { id: 4, element: "C" },
+        { id: 5, element: "C" },
+        { id: 6, element: "C" },
+      ],
+      bonds: [
+        { id: 7, a: 1, b: 2, order: 1 },
+        { id: 8, a: 2, b: 3, order: 1 },
+        { id: 9, a: 2, b: 4, order: 1 },
+        { id: 10, a: 4, b: 5, order: 2, stereo: "trans" },
+        { id: 11, a: 5, b: 6, order: 1 },
+      ],
+      nextId: 12,
+    } as const;
+    const result = parseMoleculeFile(serialise(butenol as never));
+
+    expect(result.ok && result.molecule).toEqual(butenol);
+  });
+
+  it("opens version 1 files, which have no stereo", () => {
+    const result = parseMoleculeFile(
+      JSON.stringify({
+        ...JSON.parse(serialise(createMolecule("C"))),
+        version: 1,
+      }),
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects unknown stereo values and drops impossible ones", () => {
+    const file = JSON.parse(serialise(createMolecule("C")));
+    file.molecule.atoms[0].parity = "sideways";
+    expect(parseMoleculeFile(JSON.stringify(file))).toMatchObject({
+      ok: false,
+    });
+
+    // A lone carbon can't be a stereocentre
+    file.molecule.atoms[0].parity = "cw";
+    const result = parseMoleculeFile(JSON.stringify(file));
+    expect(result.ok && result.molecule.atoms[0]).toEqual({
+      id: 1,
+      element: "C",
+    });
   });
 });

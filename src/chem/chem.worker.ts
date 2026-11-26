@@ -6,7 +6,9 @@ import {
   canonicalSmiles,
   moleculeFromSmiles,
   realisticLayout,
+  stereoAnalysis,
   structureDiagram,
+  structureDiagramFromSmiles,
 } from "./chemistry";
 import type { ChemRequest, ChemResponse } from "./protocol";
 
@@ -27,6 +29,18 @@ self.onmessage = async ({ data: request }: MessageEvent<ChemRequest>) => {
         id: request.id,
         ok: true,
         result: moleculeFromSmiles(OCL, request.smiles),
+      };
+    } else if (request.type === "stereo") {
+      response = {
+        id: request.id,
+        ok: true,
+        result: stereoAnalysis(OCL, request.molecule),
+      };
+    } else if (request.type === "smilesDiagram") {
+      response = {
+        id: request.id,
+        ok: true,
+        result: structureDiagramFromSmiles(OCL, request.smiles),
       };
     } else if (request.type === "diagram") {
       response = {

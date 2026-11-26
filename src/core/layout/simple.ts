@@ -2,6 +2,7 @@ import { ELEMENTS, type ElementSymbol } from "../elements";
 import { connectedComponents } from "../fragments";
 import { getAtom, neighbours, type AtomId, type Molecule } from "../molecule";
 import { centred, type Layout } from "./layout";
+import { applyStereo } from "./stereo";
 
 export type { Layout };
 import {
@@ -57,7 +58,8 @@ export function layoutSimple(molecule: Molecule): Layout {
     nextMinY += Math.max(...ys) - Math.min(...ys) + COMPONENT_GAP;
   }
 
-  return centred(layout);
+  // Then show any chosen stereochemistry
+  return centred(applyStereo(molecule, layout));
 }
 
 function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {

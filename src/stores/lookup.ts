@@ -2,7 +2,8 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import type { Compound } from "../chem/pubchem";
 import { chemClient, pubchemClient } from "../chem/services";
-import { compoundKey, type Molecule } from "../core/molecule";
+import type { Molecule } from "../core/molecule";
+import { compoundKey } from "../core/stereo";
 import { useMoleculeStore } from "./molecule";
 
 export type Lookup =

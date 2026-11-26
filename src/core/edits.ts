@@ -12,9 +12,14 @@ import {
   type Bond,
   type BondId,
   type BondOrder,
+  type BondStereo,
   type Molecule,
+  type Parity,
+  withBondStereo,
+  withParity,
 } from "./molecule";
 import { RING_TEMPLATES, type RingKind } from "./rings";
+import { canHaveBondStereo, canHaveParity, carryStereo } from "./stereo";
 
 /** Whether an edit is allowed, and if not, a reason to show the user */
 export type Availability = { ok: true } | { ok: false; reason: string };
@@ -39,7 +44,8 @@ class Draft {
   bonds: Bond[];
   nextId: number;
 
-  constructor(molecule: Molecule) {
+  constructor(private readonly original: Molecule) {
+    const molecule = original;
     this.atoms = [...molecule.atoms];
     this.bonds = [...molecule.bonds];
     this.nextId = molecule.nextId;
@@ -71,7 +77,13 @@ class Draft {
   }
 
   finish(): Molecule {
-    return { atoms: this.atoms, bonds: this.bonds, nextId: this.nextId };
+    // Stereo follows the edit: kept where the shape survives, dropped where
+    // it can't
+    return carryStereo(this.original, {
+      atoms: this.atoms,
+      bonds: this.bonds,
+      nextId: this.nextId,
+    });
   }
 }
 
@@ -353,6 +365,43 @@ export function connectAtoms(
   draft.addBond(a, b, 1);
 
   return { molecule: draft.finish(), removed };
+}
+
+// ---------------------------------------------------------------------------
+// Stereochemistry (the shape is stored; see stereo.ts)
+
+/** Sets or clears a stereocentre's handedness */
+export function setAtomParity(
+  molecule: Molecule,
+  atomId: AtomId,
+  parity: Parity | null,
+): Molecule {
+  if (parity && !canHaveParity(molecule, atomId)) {
+    throw new EditError(
+      `${elementName(molecule, atomId)} here can't be a stereocentre`,
+    );
+  }
+  const draft = new Draft(molecule);
+  draft.atoms = draft.atoms.map((atom) =>
+    atom.id === atomId ? withParity(atom, parity) : atom,
+  );
+  return draft.finish();
+}
+
+/** Sets or clears a double bond's cis/trans configuration */
+export function setBondStereo(
+  molecule: Molecule,
+  bondId: BondId,
+  stereo: BondStereo | null,
+): Molecule {
+  if (stereo && !canHaveBondStereo(molecule, bondId)) {
+    throw new EditError("This bond can't be cis or trans");
+  }
+  const draft = new Draft(molecule);
+  draft.bonds = draft.bonds.map((bond) =>
+    bond.id === bondId ? withBondStereo(bond, stereo) : bond,
+  );
+  return draft.finish();
 }
 
 // ---------------------------------------------------------------------------

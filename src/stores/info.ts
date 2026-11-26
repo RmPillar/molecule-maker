@@ -4,18 +4,51 @@ import type { StructureDiagram } from "../chem/chemistry";
 import { chemClient } from "../chem/services";
 import { molarMass, molecularFormula } from "../core/formula";
 import { fillableSlots } from "../core/menus";
-import { compoundKey } from "../core/molecule";
-import { iupacName } from "../core/naming/namer";
+import { compoundKey } from "../core/stereo";
+import { iupacName, type StereoLabels } from "../core/naming/namer";
 import { useLookupStore } from "./lookup";
 import { useMoleculeStore } from "./molecule";
+import { useStereoStore } from "./stereo";
 
 /** Everything the info panel shows about the current molecule */
 export const useInfoStore = defineStore("info", () => {
   const molecule = useMoleculeStore();
   const lookup = useLookupStore();
 
-  /** Our systematic name, from the local namer */
-  const localName = computed(() => iupacName(molecule.molecule));
+  const stereo = useStereoStore();
+
+  /**
+   * Our systematic name, from the local namer, with R/S and E/Z for the
+   * stereo that's specified. Those labels come from the chemistry worker;
+   * until they arrive for a just-changed molecule, the previous name stays
+   * rather than flickering.
+   */
+  let lastName: string | null = null;
+  const localName = computed(() => {
+    const current = molecule.molecule;
+    const specified =
+      current.atoms.some((atom) => atom.parity) ||
+      current.bonds.some((bond) => bond.stereo);
+    if (!specified) {
+      return (lastName = iupacName(current));
+    }
+    if (!stereo.ready) {
+      return lastName;
+    }
+    const labels: StereoLabels = {
+      centres: new Map(
+        stereo.analysis.centres.flatMap((c) =>
+          c.label ? [[c.atomId, c.label] as const] : [],
+        ),
+      ),
+      bonds: new Map(
+        stereo.analysis.bonds.flatMap((b) =>
+          b.label ? [[b.bondId, b.label] as const] : [],
+        ),
+      ),
+    };
+    return (lastName = iupacName(current, labels));
+  });
   /** Name to show: ours, or PubChem's when ours isn't available */
   const name = computed(() => {
     if (localName.value) {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   attachedHydrogens,
-  compoundKey,
   createMolecule,
   EMPTY_MOLECULE,
   freeSlots,
@@ -11,6 +10,7 @@ import {
   usedSlots,
 } from "../../src/core/molecule";
 import { addAtom, fillHydrogens, setBondOrder } from "../../src/core/edits";
+import { compoundKey } from "../../src/core/stereo";
 import { Builder } from "./helpers";
 
 describe("molecule queries", () => {

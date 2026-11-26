@@ -26,9 +26,10 @@ export function useDiagram(source: MaybeRefOrGetter<DiagramSource>) {
       onCleanup(() => (stale = true));
       try {
         const chem = chemClient();
-        const molecule =
-          typeof current === "string" ? await chem.parse(current) : current;
-        const drawn = await chem.diagram(molecule);
+        const drawn =
+          typeof current === "string"
+            ? await chem.smilesDiagram(current)
+            : await chem.diagram(current);
         if (!stale) {
           diagram.value = drawn;
         }

@@ -1,5 +1,5 @@
 import type { Layout } from "../core/layout/layout";
-import type { StructureDiagram } from "./chemistry";
+import type { StereoAnalysis, StructureDiagram } from "./chemistry";
 import type { Molecule } from "../core/molecule";
 import type { ChemRequest, ChemResponse, ChemResults } from "./protocol";
 
@@ -40,6 +40,16 @@ export class ChemClient {
   /** A 2D skeletal drawing of the molecule */
   diagram(molecule: Molecule): Promise<StructureDiagram | null> {
     return this.request<"diagram">({ type: "diagram", molecule });
+  }
+
+  /** A 2D drawing straight from SMILES (cheaper than parsing it first) */
+  smilesDiagram(smiles: string): Promise<StructureDiagram | null> {
+    return this.request<"smilesDiagram">({ type: "smilesDiagram", smiles });
+  }
+
+  /** Stereocentres and stereo double bonds, with their R/S and E/Z */
+  stereo(molecule: Molecule): Promise<StereoAnalysis> {
+    return this.request<"stereo">({ type: "stereo", molecule });
   }
 
   /** Parses SMILES into a molecule (implicit hydrogens left as empty slots) */

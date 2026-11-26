@@ -1,9 +1,21 @@
 import { ELEMENTS, type ElementSymbol } from "./elements";
 import { connectedComponents } from "./fragments";
-import { usedSlots, type Atom, type Bond, type Molecule } from "./molecule";
+import {
+  usedSlots,
+  type Atom,
+  type Bond,
+  type BondStereo,
+  type Molecule,
+  type Parity,
+} from "./molecule";
+import { carryStereo } from "./stereo";
 
 export const FILE_FORMAT = "molecule-maker";
-export const FILE_VERSION = 1;
+/**
+ * 1: atoms and bonds. 2: adds optional stereo (`parity` on atoms, `stereo`
+ * on bonds). Older versions still open.
+ */
+export const FILE_VERSION = 2;
 /** Well beyond anything the editor is meant for; guards against junk files */
 const MAX_ATOMS = 1000;
 
@@ -56,9 +68,10 @@ export function parseMoleculeFile(text: string): ParseResult {
   if (typeof data.version !== "number" || data.version > FILE_VERSION) {
     return fail("This file was saved by a newer version of Molecule Maker.");
   }
-  if (data.version !== FILE_VERSION) {
+  if (data.version !== 1 && data.version !== 2) {
     return fail("This file's version isn't supported.");
   }
+  const hasStereo = data.version >= 2;
 
   const body = data.molecule;
   if (
@@ -86,8 +99,20 @@ export function parseMoleculeFile(text: string): ParseResult {
         `The file uses an element the editor doesn't support (${String(atom.element)}).`,
       );
     }
+    if (
+      hasStereo &&
+      atom.parity !== undefined &&
+      atom.parity !== "cw" &&
+      atom.parity !== "ccw"
+    ) {
+      return fail("The file has an atom with an unknown stereo setting.");
+    }
     ids.add(atom.id);
-    atoms.push({ id: atom.id, element: atom.element as ElementSymbol });
+    atoms.push({
+      id: atom.id,
+      element: atom.element as ElementSymbol,
+      ...(hasStereo && atom.parity ? { parity: atom.parity as Parity } : {}),
+    });
   }
 
   const atomIds = new Set(ids);
@@ -108,12 +133,30 @@ export function parseMoleculeFile(text: string): ParseResult {
     if (pairs.has(pair)) {
       return fail("The file bonds the same two atoms twice.");
     }
+    if (
+      hasStereo &&
+      bond.stereo !== undefined &&
+      bond.stereo !== "cis" &&
+      bond.stereo !== "trans"
+    ) {
+      return fail("The file has a bond with an unknown stereo setting.");
+    }
     ids.add(bond.id);
     pairs.add(pair);
-    bonds.push({ id: bond.id, a, b, order });
+    bonds.push({
+      id: bond.id,
+      a,
+      b,
+      order,
+      ...(hasStereo && bond.stereo
+        ? { stereo: bond.stereo as BondStereo }
+        : {}),
+    });
   }
 
-  const molecule: Molecule = { atoms, bonds, nextId: Math.max(...ids) + 1 };
+  const read: Molecule = { atoms, bonds, nextId: Math.max(...ids) + 1 };
+  // Stereo where the structure can't have it is quietly dropped
+  const molecule = carryStereo(read, read);
 
   for (const atom of atoms) {
     if (usedSlots(molecule, atom.id) > ELEMENTS[atom.element].valence) {

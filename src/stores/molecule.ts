@@ -9,7 +9,9 @@ import {
   type AtomId,
   type BondId,
   type BondOrder,
+  type BondStereo,
   type Molecule,
+  type Parity,
 } from "../core/molecule";
 import type { RingKind } from "../core/rings";
 import { renumber } from "../core/serialise";
@@ -93,6 +95,16 @@ export const useMoleculeStore = defineStore("molecule", () => {
     return result.removed;
   }
 
+  /** Sets or clears a stereocentre's stored handedness */
+  function setAtomParity(atomId: AtomId, parity: Parity | null) {
+    commit(edits.setAtomParity(molecule.value, atomId, parity));
+  }
+
+  /** Sets or clears a double bond's stored cis/trans */
+  function setBondStereo(bondId: BondId, stereo: BondStereo | null) {
+    commit(edits.setBondStereo(molecule.value, bondId, stereo));
+  }
+
   function planRemoval(atomId: AtomId): edits.RemovalPlan {
     return edits.planRemoval(molecule.value, atomId);
   }
@@ -137,6 +149,8 @@ export const useMoleculeStore = defineStore("molecule", () => {
     replaceAtom,
     attach,
     connect,
+    setAtomParity,
+    setBondStereo,
     planRemoval,
     removeAtom,
     setBondOrder,

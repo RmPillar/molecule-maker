@@ -4,9 +4,24 @@ export type AtomId = number;
 export type BondId = number;
 export type BondOrder = 1 | 2 | 3;
 
+/**
+ * Handedness of a stereocentre: looking from its lowest-id neighbour (an
+ * empty slot, as an implicit hydrogen, counts as id 0) towards it, the other
+ * three in ascending id order run clockwise or anticlockwise. See stereo.ts.
+ */
+export type Parity = "cw" | "ccw";
+
+/**
+ * Configuration of a double bond: whether the lowest-id neighbour at each
+ * end (an implicit hydrogen counting as id 0) is on the same side.
+ */
+export type BondStereo = "cis" | "trans";
+
 export interface Atom {
   readonly id: AtomId;
   readonly element: ElementSymbol;
+  /** Set only on a stereocentre whose configuration the user has chosen */
+  readonly parity?: Parity;
 }
 
 export interface Bond {
@@ -14,6 +29,8 @@ export interface Bond {
   readonly a: AtomId;
   readonly b: AtomId;
   readonly order: BondOrder;
+  /** Set only on a double bond whose configuration the user has chosen */
+  readonly stereo?: BondStereo;
 }
 
 /**
@@ -98,26 +115,26 @@ export function totalFreeSlots(molecule: Molecule): number {
   );
 }
 
-/**
- * Identifies the compound a molecule stands for. Empty slots count as
- * hydrogen, so explicit hydrogens don't change it: only the other atoms and
- * the bonds between them do.
- */
-export function compoundKey(molecule: Molecule): string {
-  const heavy = new Set(
-    molecule.atoms
-      .filter((atom) => atom.element !== "H")
-      .map((atom) => atom.id),
-  );
-  if (heavy.size === 0) {
-    // Hydrogen on its own, or bonded to another, is H₂ either way
-    return molecule.atoms.length === 0 ? "" : "H2";
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** A copy of the atom with its parity set, or removed for null */
+export function withParity(atom: Atom, parity: Parity | null): Atom {
+  const copy: Mutable<Atom> = { ...atom };
+  if (parity) {
+    copy.parity = parity;
+  } else {
+    delete copy.parity;
   }
-  const atoms = molecule.atoms
-    .filter((atom) => heavy.has(atom.id))
-    .map((atom) => `${atom.id}${atom.element}`);
-  const bonds = molecule.bonds
-    .filter((bond) => heavy.has(bond.a) && heavy.has(bond.b))
-    .map((bond) => `${bond.a}-${bond.b}:${bond.order}`);
-  return `${atoms.join(",")}|${bonds.join(",")}`;
+  return copy;
+}
+
+/** A copy of the bond with its cis/trans set, or removed for null */
+export function withBondStereo(bond: Bond, stereo: BondStereo | null): Bond {
+  const copy: Mutable<Bond> = { ...bond };
+  if (stereo) {
+    copy.stereo = stereo;
+  } else {
+    delete copy.stereo;
+  }
+  return copy;
 }

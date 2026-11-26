@@ -3,10 +3,21 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as OCL from "openchemlib";
 import {
   canonicalSmiles,
+  moleculeFromSmiles,
   realisticLayout,
   structureDiagram,
 } from "../../src/chem/chemistry";
+
+const moleculeFromSmilesForTest = (smiles: string) =>
+  moleculeFromSmiles(OCL, smiles);
 import { distance, dot, normalize, sub } from "../../src/core/layout/vec";
+import { fillHydrogens } from "../../src/core/edits";
+import {
+  bondEnds,
+  bondStereoFromPositions,
+  parityFromPositions,
+  stereoNeighbours,
+} from "../../src/core/stereo";
 import {
   EMPTY_MOLECULE,
   createMolecule,
@@ -161,5 +172,56 @@ describe("structureDiagram", () => {
 
   it("is empty for an empty molecule", () => {
     expect(structureDiagram(OCL, EMPTY_MOLECULE)).toBeNull();
+  });
+
+  it("draws stereo as wedges, without R/S, E/Z or unknown-stereo labels", () => {
+    const glucose = structureDiagram(
+      OCL,
+      moleculeFromSmilesForTest("C([C@@H]1[C@H]([C@@H]([C@H](C(O1)O)O)O)O)O"),
+    )!;
+    // Wedge and hash bonds are drawn as polygons
+    expect(glucose.svg).toContain("<polygon");
+    for (const label of [">R<", ">S<", ">abs<", ">?<"]) {
+      expect(glucose.svg).not.toContain(label);
+    }
+    const butene = structureDiagram(
+      OCL,
+      moleculeFromSmilesForTest("C/C=C\\C"),
+    )!;
+    expect(butene.svg).not.toContain(">Z<");
+  });
+
+  it("builds the chosen isomer in realistic mode", () => {
+    for (const smiles of ["N[C@@H](C)C(=O)O", "N[C@H](C)C(=O)O"]) {
+      const molecule = fillHydrogens(
+        moleculeFromSmilesForTest(smiles),
+      ).molecule;
+      const layout = realisticLayout(OCL, molecule)!;
+      const centre = molecule.atoms.find((a) => a.parity)!;
+      const order = stereoNeighbours(molecule, centre.id)!;
+      expect(
+        parityFromPositions(
+          layout.get(centre.id)!,
+          order.map((id) => layout.get(id)),
+        ),
+      ).toBe(centre.parity);
+    }
+    for (const smiles of ["C/C=C/C", "C/C=C\\C"]) {
+      const molecule = moleculeFromSmilesForTest(smiles);
+      const layout = realisticLayout(OCL, molecule)!;
+      const bond = molecule.bonds.find((b) => b.stereo)!;
+      const ends = bondEnds(molecule, bond)!;
+      expect(
+        bondStereoFromPositions(
+          layout.get(bond.a)!,
+          layout.get(bond.b)!,
+          layout.get(ends.a[1]!)!,
+          layout.get(ends.b[1]!)!,
+        ),
+        smiles,
+        // Both references are implicit hydrogens here, so the methyls
+        // (the other substituents) have the same relation
+      ).toBe(bond.stereo);
+    }
   });
 });

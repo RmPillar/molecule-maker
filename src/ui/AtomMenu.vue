@@ -3,6 +3,8 @@ import { computed } from "vue";
 import { atomMenu } from "../core/menus";
 import { useInteractionStore, type AtomPanel } from "../stores/interaction";
 import { useLibraryStore } from "../stores/library";
+import { useStereoStore } from "../stores/stereo";
+import StereoChoice from "./StereoChoice.vue";
 import { useMoleculeStore } from "../stores/molecule";
 import { useElementColor } from "./useElementColor";
 import ElementGrid from "./ElementGrid.vue";
@@ -14,6 +16,9 @@ const interaction = useInteractionStore();
 const molecule = useMoleculeStore();
 const library = useLibraryStore();
 const swatch = useElementColor();
+const stereo = useStereoStore();
+/** Set when this atom is a stereocentre (R/S possible) */
+const centre = computed(() => stereo.centre(props.atomId));
 const menu = computed(() => atomMenu(molecule.molecule, props.atomId));
 const title = computed(() => {
   switch (props.panel) {
@@ -66,6 +71,14 @@ const replacingRemovesHydrogens = computed(() =>
         </div>
       </div>
     </header>
+
+    <StereoChoice
+      v-if="panel === 'actions' && centre"
+      title="Stereocentre"
+      :labels="['R', 'S']"
+      :current="centre.label"
+      @pick="interaction.setCentreStereo"
+    />
 
     <div v-if="panel === 'actions'" class="flex flex-col gap-1">
       <button

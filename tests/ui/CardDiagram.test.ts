@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMolecule } from "../../src/core/molecule";
 
-const parse = vi.fn();
+const smilesDiagram = vi.fn();
 const diagram = vi.fn();
 vi.mock("../../src/chem/services", () => ({
-  chemClient: () => ({ parse, diagram }),
+  chemClient: () => ({ smilesDiagram, diagram }),
 }));
 
 const { default: CardDiagram } = await import("../../src/ui/CardDiagram.vue");
@@ -18,18 +18,18 @@ const DRAWING = {
 
 describe("CardDiagram", () => {
   beforeEach(() => {
-    parse.mockReset().mockResolvedValue(createMolecule("C"));
+    smilesDiagram.mockReset().mockResolvedValue(DRAWING);
     diagram.mockReset().mockResolvedValue(DRAWING);
   });
 
-  it("draws a starter from its SMILES", async () => {
+  it("draws a starter straight from its SMILES", async () => {
     const wrapper = mount(CardDiagram, { props: { source: { smiles: "C" } } });
     // Keeps its space while drawing
     expect(wrapper.find("svg").exists()).toBe(false);
     await flushPromises();
 
-    expect(parse).toHaveBeenCalledWith("C");
-    expect(diagram).toHaveBeenCalledWith(createMolecule("C"));
+    expect(smilesDiagram).toHaveBeenCalledWith("C");
+    expect(diagram).not.toHaveBeenCalled();
     expect(wrapper.find("svg").exists()).toBe(true);
     expect(wrapper.attributes("aria-hidden")).toBe("true");
   });
@@ -42,13 +42,13 @@ describe("CardDiagram", () => {
     await wrapper.setProps({ source: { molecule } });
     await flushPromises();
 
-    expect(parse).not.toHaveBeenCalled();
+    expect(smilesDiagram).not.toHaveBeenCalled();
     expect(diagram).toHaveBeenCalledTimes(1);
     expect(wrapper.find("svg").exists()).toBe(true);
   });
 
   it("stays empty if the drawing fails", async () => {
-    diagram.mockRejectedValue(new Error("worker crashed"));
+    smilesDiagram.mockRejectedValue(new Error("worker crashed"));
     const wrapper = mount(CardDiagram, { props: { source: { smiles: "C" } } });
     await flushPromises();
 

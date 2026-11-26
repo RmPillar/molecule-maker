@@ -1,4 +1,4 @@
-import type { AtomId, Molecule } from "../molecule";
+import { getBond, type AtomId, type BondId, type Molecule } from "../molecule";
 import { Unsupported } from "./errors";
 import { complexMultiplier, multiplier, stem } from "./numerals";
 import { Structure, type Ring, type SuffixKind } from "./structure";
@@ -15,13 +15,21 @@ import {
  * empty bond slots as hydrogens. Covers acyclic and monocyclic carbon
  * compounds with acids, nitriles, aldehydes, ketones, alcohols, thiols,
  * amines, ethers, sulfides and halogens. Returns null for anything else.
+ *
+ * `stereo` gives the CIP labels of specified stereocentres and double bonds
+ * (from the chemistry worker); they're cited in front, "(2R,3E)-…". One
+ * outside the parent chain or ring would need descriptors inside a
+ * substituent, which isn't covered, so that also returns null.
  */
-export function iupacName(molecule: Molecule): string | null {
+export function iupacName(
+  molecule: Molecule,
+  stereo: StereoLabels = NO_STEREO,
+): string | null {
   if (molecule.atoms.length === 0) {
     return null;
   }
   try {
-    return new Namer(new Structure(molecule)).name();
+    return new Namer(new Structure(molecule), molecule, stereo).name();
   } catch (error) {
     if (error instanceof Unsupported) {
       return null;
@@ -124,10 +132,22 @@ const RETAINED_BENZENE: Partial<Record<SuffixKind, string>> = {
   amine: "aniline",
 };
 
+/** CIP labels of the stereo a molecule specifies */
+export interface StereoLabels {
+  readonly centres: ReadonlyMap<AtomId, "R" | "S">;
+  readonly bonds: ReadonlyMap<BondId, "E" | "Z">;
+}
+
+const NO_STEREO: StereoLabels = { centres: new Map(), bonds: new Map() };
+
 class Namer {
   private branches = new Map<string, Prefix>();
 
-  constructor(private s: Structure) {}
+  constructor(
+    private s: Structure,
+    private molecule: Molecule,
+    private stereo: StereoLabels,
+  ) {}
 
   name(): string {
     const context: Context = {
@@ -135,7 +155,63 @@ class Namer {
       principal: this.s.principalGroup,
       freeValence: null,
     };
-    return this.assemble(this.best(context), context).name;
+    const best = this.best(context);
+    const name = this.assemble(best, context).name;
+    const descriptors = this.descriptors(best);
+    return descriptors.length > 0
+      ? `(${descriptors.map((d) => `${d.locant}${d.label}`).join(",")})-${name}`
+      : name;
+  }
+
+  /**
+   * Stereodescriptors with their locants in this numbering, in locant order
+   * (P-91.2). A double bond's locant is its lower end's.
+   */
+  private descriptors(
+    n: Numbered,
+  ): { locant: number; label: "R" | "S" | "E" | "Z" }[] {
+    const locantOf = (id: AtomId) => n.atoms.indexOf(id) + 1;
+    const result: { locant: number; label: "R" | "S" | "E" | "Z" }[] = [];
+    for (const [atomId, label] of this.stereo.centres) {
+      const locant = locantOf(atomId);
+      if (locant === 0) {
+        throw new Unsupported("Stereocentre outside the parent");
+      }
+      result.push({ locant, label });
+    }
+    for (const [bondId, label] of this.stereo.bonds) {
+      const bond = getBond(this.molecule, bondId);
+      const ends = [locantOf(bond.a), locantOf(bond.b)];
+      if (ends.includes(0)) {
+        throw new Unsupported("Stereo double bond outside the parent");
+      }
+      result.push({ locant: Math.min(...ends), label });
+    }
+    return result.sort((a, b) => a.locant - b.locant);
+  }
+
+  /**
+   * P-31.1.4.3.4: given the choice, lower locants go to Z rather than E,
+   * then to R rather than S
+   */
+  private compareStereo(a: Numbered, b: Numbered): number {
+    const rank = (n: Numbered) => {
+      const found = this.descriptors(n);
+      return [
+        ...found.filter((d) => d.label === "Z").map((d) => d.locant),
+        Infinity,
+        ...found.filter((d) => d.label === "R").map((d) => d.locant),
+      ];
+    };
+    if (this.stereo.centres.size === 0 && this.stereo.bonds.size === 0) {
+      return 0;
+    }
+    try {
+      return compareLocants(rank(a), rank(b));
+    } catch {
+      // Stereo outside one of the parents: the name throws for it later
+      return 0;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -378,6 +454,7 @@ class Namer {
         sorted(numericPrefixes(b).map((p) => p.locant)),
       ) ||
       compareLocants(citationOrderLocants(a), citationOrderLocants(b)) ||
+      this.compareStereo(a, b) ||
       compareText(
         this.assemble(a, context).name,
         this.assemble(b, context).name,

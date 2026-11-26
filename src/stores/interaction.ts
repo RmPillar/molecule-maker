@@ -13,6 +13,7 @@ import type {
 import { renumber } from "../core/serialise";
 import { useMoleculeStore } from "./molecule";
 import { useSessionStore } from "./session";
+import { useStereoStore, type BondLabel, type CentreLabel } from "./stereo";
 import { useToastStore } from "./toast";
 
 export type Interaction =
@@ -302,6 +303,22 @@ export const useInteractionStore = defineStore("interaction", () => {
     }
   }
 
+  /** From an atom's menu: makes its stereocentre R, S or unspecified */
+  function setCentreStereo(label: CentreLabel | null) {
+    if (state.value.kind === "atom") {
+      useStereoStore().setCentre(state.value.atomId, label);
+      close();
+    }
+  }
+
+  /** From a bond's menu: makes its double bond E, Z or unspecified */
+  function setBondStereoLabel(label: BondLabel | null) {
+    if (state.value.kind === "bond") {
+      useStereoStore().setBond(state.value.bondId, label);
+      close();
+    }
+  }
+
   function setBondOrder(order: BondOrder) {
     if (state.value.kind !== "bond") {
       return;
@@ -363,6 +380,8 @@ export const useInteractionStore = defineStore("interaction", () => {
     keep,
     startAttach,
     startConnect,
+    setCentreStereo,
+    setBondStereoLabel,
     setBondOrder,
     cancel: close,
     dismissMenus,

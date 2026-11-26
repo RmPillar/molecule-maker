@@ -123,8 +123,28 @@ export async function clickAtom(page: Page, atomId: number) {
   await page.mouse.click(x, y);
 }
 
+/**
+ * Clicks the bond between two atoms. A double or triple bond's middle can
+ * fall between its strands, so nearby points are tried until its menu opens.
+ */
 export async function clickBond(page: Page, a: number, b: number) {
   const from = await atomPosition(page, a);
   const to = await atomPosition(page, b);
-  await page.mouse.click((from.x + to.x) / 2, (from.y + to.y) / 2);
+  const x = (from.x + to.x) / 2;
+  const y = (from.y + to.y) / 2;
+  // Perpendicular to the bond on screen
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  const nx = -(to.y - from.y) / length;
+  const ny = (to.x - from.x) / length;
+  const menu = page.getByTestId("bond-menu");
+  for (const offset of [0, 4, -4, 8, -8]) {
+    await page.mouse.click(x + nx * offset, y + ny * offset);
+    if (await menu.isVisible()) {
+      return;
+    }
+    await page.waitForTimeout(100);
+    if (await menu.isVisible()) {
+      return;
+    }
+  }
 }
