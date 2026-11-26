@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMolecule } from "../../src/core/molecule";
 import { useMoleculeStore } from "../../src/stores/molecule";
 import { useDisplayStore } from "../../src/stores/display";
-import ToolBar from "../../src/ui/ToolBar.vue";
+import ToolBar from "../../src/ui/Toolbar.vue";
 
 describe("ToolBar", () => {
   beforeEach(() => {
