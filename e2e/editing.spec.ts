@@ -98,7 +98,7 @@ test("removing the last atom shows the start screen", async ({ page }) => {
 
   const empty = page.getByTestId("start-screen");
   await expect(empty).toBeVisible();
-  await empty.getByRole("button", { name: "Nitrogen" }).click();
+  await empty.getByRole("button", { name: "Nitrogen", exact: true }).click();
   await expect(empty).toBeHidden();
 
   await clickAtom(page, 1);

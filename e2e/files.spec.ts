@@ -192,11 +192,21 @@ test("the library has biological molecules in their own sections", async ({
   await open(page);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   const dialog = page.getByTestId("library-dialog");
+  const everyday = dialog.locator('[data-library-group="everyday"]');
   const aminoAcids = dialog.locator('[data-library-group="amino-acids"]');
-  await expect(aminoAcids).toContainText("Amino acids");
+  const header = (section: typeof everyday) =>
+    section.locator("button[aria-expanded]");
 
-  // Each card shows the molecule's structure
+  // Sections are accordions: everyday starts open, the rest closed
+  await expect(header(everyday)).toHaveAttribute("aria-expanded", "true");
+  await expect(header(aminoAcids)).toHaveAttribute("aria-expanded", "false");
+  await expect(header(aminoAcids)).toContainText("Amino acids");
   const glycine = aminoAcids.getByRole("button", { name: /^Glycine/ });
+  await expect(glycine).toBeHidden();
+
+  await header(aminoAcids).click();
+  await expect(header(aminoAcids)).toHaveAttribute("aria-expanded", "true");
+  // Each card shows the molecule's structure
   await expect(
     glycine.getByTestId("card-diagram").locator("svg"),
   ).toBeVisible();
@@ -288,6 +298,8 @@ test("searches the library by name", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(search).toHaveValue("");
   await expect(dialog.getByRole("button", { name: /^Benzene/ })).toBeVisible();
+  // Searching opened the sugars; clearing it puts them back as they were
+  await expect(dialog.getByRole("button", { name: /^Glucose/ })).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 });

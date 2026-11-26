@@ -232,14 +232,15 @@ function layoutComponent(molecule: Molecule, ids: AtomId[]): Layout {
         }
       }
 
-      // Substituents point outwards; two of them splay above and below
+      // Substituents point outwards; two of them splay above and below the
+      // ring's own plane (unit length only if tilted about its true normal)
       const unplaced = neighbours(molecule, id).filter(
         (n) => !positions.has(n),
       );
       const tilted = (sign: number) =>
         add(
           scale(radial, Math.cos(RING_TILT)),
-          scale(normal, sign * Math.sin(RING_TILT)),
+          scale(plane, sign * Math.sin(RING_TILT)),
         );
       ringSlots.set(
         id,

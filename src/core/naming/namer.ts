@@ -529,16 +529,20 @@ class Namer {
       numericPrefixes(n).length +
       (terminalSuffix ? 0 : suffixCount) +
       (freeValence && !contracted && !freeValence.acyl ? 1 : 0);
+    // A substituent's attachment point breaks the parent's symmetry even when
+    // its locant is implied ("2-chloroethyl", "4-hydroxyphenyl"), so it
+    // counts when deciding whether the other locants are needed
+    const placed = items + (contracted ? 1 : 0);
     let cite: boolean;
     let citeUnsaturation: boolean;
     if (size === 1 || retainedTwoCarbon || acetyl) {
       cite = citeUnsaturation = false;
     } else if (!ring && size === 2) {
       citeUnsaturation = false;
-      cite = items > 1;
+      cite = placed > 1;
     } else if (saturatedRing) {
       citeUnsaturation = false;
-      cite = items > 1;
+      cite = placed > 1;
     } else if (ring) {
       cite = citeUnsaturation = items > 0 || unsaturation > 1;
     } else {

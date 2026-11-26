@@ -324,6 +324,23 @@ export const NAME_FIXTURES: NameFixture[] = [
   { smiles: "C=CC#N", name: "prop-2-enenitrile" },
   { smiles: "OCCC#N", name: "3-hydroxypropanenitrile" },
   { smiles: "N#CC1CCCCC1", name: "cyclohexanecarbonitrile" },
+
+  // Substituents carrying one group: the attachment point breaks the
+  // symmetry, so the group's locant is cited (P-14.3.4)
+  { smiles: "ClCCC1CCCCC1", name: "(2-chloroethyl)cyclohexane" },
+  { smiles: "CC(Cl)C1CCCCC1", name: "(1-chloroethyl)cyclohexane" },
+  {
+    smiles: "NC(Cc1ccc(O)cc1)C(=O)O",
+    name: "2-amino-3-(4-hydroxyphenyl)propanoic acid",
+  },
+  {
+    smiles: "NCCc1ccc(O)c(O)c1",
+    name: "4-(2-aminoethyl)benzene-1,2-diol",
+  },
+  {
+    smiles: "CC(C)Cc1ccc(C(C)C(=O)O)cc1",
+    name: "2-[4-(2-methylpropyl)phenyl]propanoic acid",
+  },
 ];
 
 /** Structures outside the namer's scope: it should return null */
