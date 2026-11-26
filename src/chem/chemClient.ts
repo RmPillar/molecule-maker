@@ -37,6 +37,12 @@ export class ChemClient {
     return entries ? new Map(entries) : null;
   }
 
+  /** Flat positions, as in the 2D drawing */
+  async flat(molecule: Molecule): Promise<Layout | null> {
+    const entries = await this.request<"flat">({ type: "flat", molecule });
+    return entries ? new Map(entries) : null;
+  }
+
   /** A 2D skeletal drawing of the molecule */
   diagram(molecule: Molecule): Promise<StructureDiagram | null> {
     return this.request<"diagram">({ type: "diagram", molecule });

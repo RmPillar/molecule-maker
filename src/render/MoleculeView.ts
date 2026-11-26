@@ -3,7 +3,15 @@ import gsap from "gsap";
 import { aromaticRings } from "../core/aromatic";
 import { chargeLabel, type ElementSymbol } from "../core/elements";
 import type { Layout } from "../core/layout/layout";
-import type { Vec3 } from "../core/layout/vec";
+import {
+  add,
+  length,
+  normalize,
+  rejection,
+  sub,
+  ZERO,
+  type Vec3,
+} from "../core/layout/vec";
 import {
   chargeOf,
   neighbours,
@@ -19,15 +27,37 @@ import {
   type FragmentPreview,
   type PickTarget,
 } from "../core/selection";
-import { bondCylinders, SINGLE_RADIUS } from "./bondGeometry";
+import {
+  bondCylinders,
+  SINGLE_RADIUS,
+  STICK_BONDS,
+  stickCylinders,
+} from "./bondGeometry";
 import {
   displayRadius,
   fragmentColor,
+  LABEL_WORLD_HEIGHT,
   Materials,
+  PLAIN,
+  REMOVAL,
   type FragmentState,
   type HighlightState,
   type OutlineState,
+  type Paint,
 } from "./materials";
+import {
+  bondHiddenInStick,
+  hiddenInStick,
+  stickLabel,
+  stickLabelKey,
+  type StickLabel,
+} from "./stickLabels";
+
+/**
+ * Balls and sticks, or a stick drawing like a skeletal formula: thin lines,
+ * carbons as bare corners, other atoms as labels with their hydrogens
+ */
+export type MoleculeStyle = "balls" | "stick";
 
 const MOVE_DURATION = 0.45;
 const POP_DURATION = 0.35;
@@ -39,6 +69,18 @@ interface AtomVisual {
   charge: number;
   /** "+", "2−" pinned to the atom's upper edge when it's charged */
   badge: THREE.Sprite | null;
+  /** What the badge says; empty for none */
+  badgeText: string;
+  /** In the stick style: the atom's letters, unless it's a bare corner */
+  label: {
+    readonly sprite: THREE.Sprite;
+    readonly key: string;
+    readonly text: StickLabel;
+  } | null;
+  /** A hydrogen folded into its atom's label in the stick style */
+  hidden: boolean;
+  /** Stick style: a dot of line rounding off a bare corner's joint */
+  joint: THREE.Mesh | null;
   /** Animated centre; tweened by GSAP, read every frame */
   readonly position: { x: number; y: number; z: number };
   /** 0 → 1 while popping in, 1 → 0 while being removed */
@@ -54,6 +96,8 @@ interface BondVisual {
   readonly group: THREE.Group;
   readonly strands: THREE.Mesh[];
   readonly highlight: HighlightState;
+  /** To a hydrogen folded into a label, in the stick style */
+  readonly hidden: boolean;
 }
 
 /** The circle drawn inside an aromatic ring for its delocalised electrons */
@@ -81,6 +125,10 @@ const cylinder = new THREE.CylinderGeometry(1, 1, 1, 20, 1);
 // Unit-radius circle in the XY plane; scaled to each ring every frame
 const ringCircle = new THREE.TorusGeometry(1, RING_CIRCLE_TUBE / 0.85, 12, 48);
 
+/** Stick style: the background disc behind a label, in ångströms */
+const STICK_BACKING_RADIUS = 0.32;
+/** Stick style: a bare corner's (mostly invisible) dot, sized for clicking */
+const STICK_DOT_RADIUS = 0.25;
 /**
  * Keeps sphere and cylinder meshes in step with a molecule and its layout.
  * Bonds are recomputed every frame from the (possibly animating) atoms.
@@ -92,6 +140,7 @@ export default class MoleculeView {
   private bonds = new Map<BondId, BondVisual>();
   private rings = new Map<string, RingVisual>();
   private molecule: Molecule | null = null;
+  private style: MoleculeStyle = "balls";
   private hovered: PickTarget | null = null;
   private selected: PickTarget | null = null;
   private preview: FragmentPreview | null = null;
@@ -106,16 +155,29 @@ export default class MoleculeView {
   private towardCamera = new THREE.Vector3();
 
   /**
-   * Updates meshes to match `molecule` placed at `layout`. `duration`
-   * overrides how long existing atoms take to glide (e.g. a mode switch).
+   * Updates meshes to match `molecule` placed at `layout`, drawn in `style`.
+   * `duration` overrides how long existing atoms take to glide (e.g. a mode
+   * switch).
    */
   sync(
     molecule: Molecule,
     layout: Layout,
-    { animate = true, duration: moveDuration = MOVE_DURATION } = {},
+    {
+      animate = true,
+      duration: moveDuration = MOVE_DURATION,
+      style = this.style,
+    }: { animate?: boolean; duration?: number; style?: MoleculeStyle } = {},
   ) {
     this.molecule = molecule;
     const duration = animate ? moveDuration : 0;
+    const stick = style === "stick";
+    if (style !== this.style) {
+      this.style = style;
+      // Every bond is drawn differently
+      for (const visual of [...this.bonds.values()]) {
+        this.removeBond(visual);
+      }
+    }
 
     // Atoms that left shrink away, then are removed
     const present = new Set(molecule.atoms.map((atom) => atom.id));
@@ -134,10 +196,7 @@ export default class MoleculeView {
       const existing = this.atoms.get(atom.id);
 
       if (existing && existing.element === atom.element) {
-        if (existing.charge !== chargeOf(atom)) {
-          existing.charge = chargeOf(atom);
-          this.updateBadge(existing);
-        }
+        existing.charge = chargeOf(atom);
         gsap.killTweensOf(existing.position);
         gsap.to(existing.position, {
           ...target,
@@ -177,11 +236,18 @@ export default class MoleculeView {
       }
     }
 
-    // Aromatic rings show a circle instead of alternating double bonds
-    const rings = aromaticRings(molecule);
+    // Charges, labels and folded-in hydrogens follow the latest edit
+    for (const [id, visual] of this.atoms) {
+      this.updateMarks(id, visual, molecule, layout);
+    }
+
+    // Aromatic rings show a circle instead of alternating double bonds,
+    // except in a stick drawing, which shows them as drawn
+    const rings = stick ? [] : aromaticRings(molecule);
     const aromatic = new Set(rings.flatMap((ring) => ring.bonds));
     const drawnOrder = (bond: Bond): BondOrder =>
       aromatic.has(bond.id) ? 1 : bond.order;
+    const hidden = (bond: Bond) => stick && bondHiddenInStick(molecule, bond);
 
     // Bonds are rebuilt only when they appear or change how they're drawn
     const bondIds = new Set(molecule.bonds.map((bond) => bond.id));
@@ -190,14 +256,18 @@ export default class MoleculeView {
       if (
         !bondIds.has(id) ||
         current?.order !== visual.bond.order ||
-        drawnOrder(current) !== visual.drawnOrder
+        drawnOrder(current) !== visual.drawnOrder ||
+        hidden(current) !== visual.hidden
       ) {
         this.removeBond(visual);
       }
     }
     for (const bond of molecule.bonds) {
       if (!this.bonds.has(bond.id)) {
-        this.bonds.set(bond.id, this.createBond(bond, drawnOrder(bond)));
+        this.bonds.set(
+          bond.id,
+          this.createBond(bond, drawnOrder(bond), hidden(bond)),
+        );
       }
     }
     this.syncRings(rings, animate);
@@ -222,18 +292,28 @@ export default class MoleculeView {
       this.applyAtom(visual);
     }
 
-    for (const { bond, drawnOrder, strands } of this.bonds.values()) {
+    const stick = this.style === "stick";
+    for (const { bond, drawnOrder, strands, hidden } of this.bonds.values()) {
       const a = this.atoms.get(bond.a);
       const b = this.atoms.get(bond.b);
-      if (!a || !b) {
+      if (!a || !b || hidden) {
         continue;
       }
-      const cylinders = bondCylinders(
-        a.position,
-        b.position,
-        drawnOrder,
-        this.planePoint(bond),
-      );
+      const cylinders = stick
+        ? stickCylinders(
+            a.position,
+            b.position,
+            drawnOrder,
+            // A stick drawing's double bonds lie in its plane
+            this.planePoint(bond) ?? inPlanePoint(a.position, b.position),
+            drawnOrder === 2 ? this.insideOf(bond) : undefined,
+          )
+        : bondCylinders(
+            a.position,
+            b.position,
+            drawnOrder,
+            this.planePoint(bond),
+          );
       cylinders.forEach((c, i) => {
         const strand = strands[i]!;
         this.start.set(c.start.x, c.start.y, c.start.z);
@@ -346,8 +426,12 @@ export default class MoleculeView {
   /** Meshes that can be hovered or clicked */
   pickables(): THREE.Object3D[] {
     return [
-      ...[...this.atoms.values()].map((visual) => visual.mesh),
-      ...[...this.bonds.values()].flatMap((visual) => visual.strands),
+      ...[...this.atoms.values()]
+        .filter((visual) => !visual.hidden)
+        .map((visual) => visual.mesh),
+      ...[...this.bonds.values()]
+        .filter((visual) => !visual.hidden)
+        .flatMap((visual) => visual.strands),
     ];
   }
 
@@ -385,7 +469,11 @@ export default class MoleculeView {
     let radius = 0;
     for (const [id, p] of layout) {
       const atom = this.molecule?.atoms.find((a) => a.id === id);
-      const ball = atom ? displayRadius(atom.element) : 0;
+      const ball = !atom
+        ? 0
+        : this.style === "stick"
+          ? STICK_BACKING_RADIUS
+          : displayRadius(atom.element);
       radius = Math.max(radius, Math.hypot(p.x, p.y, p.z) + ball);
     }
     return radius;
@@ -431,36 +519,107 @@ export default class MoleculeView {
       mesh,
       element,
       charge,
-      badge: null,
       position: { x: at.x, y: at.y, z: at.z },
       grow: { value: 0 },
       highlight,
+      badge: null,
+      badgeText: "",
+      label: null,
+      hidden: false,
+      joint: null,
     };
-    this.updateBadge(visual);
     this.applyAtom(visual);
     return visual;
   }
 
-  /** Adds, swaps or removes the atom's charge badge */
-  private updateBadge(visual: AtomVisual) {
-    const label = chargeLabel(visual.charge);
-    if (visual.badge) {
-      this.group.remove(visual.badge);
-      visual.badge = null;
+  /**
+   * Brings the atom's extras up to date: its charge badge (balls), or its
+   * label and whether it's folded into another's (stick)
+   */
+  private updateMarks(
+    id: AtomId,
+    visual: AtomVisual,
+    molecule: Molecule,
+    layout: Layout,
+  ) {
+    const stick = this.style === "stick";
+    visual.hidden = stick && hiddenInStick(molecule, id);
+    visual.mesh.visible = !visual.hidden;
+
+    // The stick style writes the charge into the label instead
+    const badgeText = stick ? "" : chargeLabel(visual.charge);
+    if (badgeText !== visual.badgeText) {
+      visual.badgeText = badgeText;
+      if (visual.badge) {
+        this.group.remove(visual.badge);
+        visual.badge = null;
+      }
+      if (badgeText) {
+        visual.badge = new THREE.Sprite(this.materials.badge(badgeText));
+        // Never picked; clicks go to the atom underneath
+        visual.badge.raycast = () => {};
+        this.group.add(visual.badge);
+      }
     }
-    if (label) {
-      visual.badge = new THREE.Sprite(this.materials.badge(label));
-      // Never picked; clicks go to the atom underneath
-      visual.badge.raycast = () => {};
-      this.group.add(visual.badge);
-      this.applyAtom(visual);
+
+    const text = stick ? stickLabel(molecule, id, layout) : null;
+    const key = text && stickLabelKey(text);
+    if (key !== (visual.label?.key ?? null)) {
+      if (visual.label) {
+        this.group.remove(visual.label.sprite);
+        visual.label = null;
+      }
+      if (text && key) {
+        const { material, anchor } = this.materials.stickLabel(key, text);
+        const sprite = new THREE.Sprite(material);
+        // The element's letter sits on the atom, its hydrogens to one side
+        sprite.center.set(anchor, 0.5);
+        sprite.userData.highlight = visual.highlight;
+        // Never picked; clicks go to the atom underneath
+        sprite.raycast = () => {};
+        this.group.add(sprite);
+        visual.label = { sprite, key, text };
+      }
     }
+    const wantsJoint = stick && !visual.hidden && !visual.label;
+    if (wantsJoint && !visual.joint) {
+      visual.joint = new THREE.Mesh(sphere, this.materials.stickLine());
+      visual.joint.userData.highlight = visual.highlight;
+      visual.joint.raycast = () => {};
+      this.group.add(visual.joint);
+    } else if (!wantsJoint && visual.joint) {
+      this.group.remove(visual.joint);
+      visual.joint = null;
+    }
+    this.applyAtom(visual);
   }
 
-  private applyAtom({ mesh, element, position, grow, badge }: AtomVisual) {
-    const radius = displayRadius(element) * grow.value;
+  private applyAtom(visual: AtomVisual) {
+    const { mesh, element, position, grow, badge, label, joint } = visual;
+    const radius =
+      (this.style === "balls"
+        ? displayRadius(element)
+        : label
+          ? STICK_BACKING_RADIUS
+          : STICK_DOT_RADIUS) * grow.value;
     mesh.position.set(position.x, position.y, position.z);
     mesh.scale.setScalar(radius);
+    if (joint) {
+      joint.position.copy(mesh.position);
+      joint.scale.setScalar(STICK_BONDS.single * grow.value);
+    }
+    if (label) {
+      // In front of its backing disc, facing the camera
+      label.sprite.position
+        .copy(mesh.position)
+        .addScaledVector(this.towardCamera, radius * 1.05);
+      const { aspect } = this.materials.stickLabel(label.key, label.text);
+      label.sprite.scale.set(
+        LABEL_WORLD_HEIGHT * aspect * grow.value,
+        LABEL_WORLD_HEIGHT * grow.value,
+        1,
+      );
+    }
     if (badge) {
       // On the ball's upper edge as seen, and at its front so the ball
       // itself doesn't hide it (other atoms in front still do)
@@ -481,6 +640,12 @@ export default class MoleculeView {
       if (visual.badge) {
         this.group.remove(visual.badge);
       }
+      if (visual.label) {
+        this.group.remove(visual.label.sprite);
+      }
+      if (visual.joint) {
+        this.group.remove(visual.joint);
+      }
     };
     if (!animate) {
       remove();
@@ -495,20 +660,28 @@ export default class MoleculeView {
     });
   }
 
-  private createBond(bond: Bond, drawnOrder: BondOrder): BondVisual {
+  private createBond(
+    bond: Bond,
+    drawnOrder: BondOrder,
+    hidden: boolean,
+  ): BondVisual {
     const group = new THREE.Group();
+    group.visible = !hidden;
     // Shared by every strand and its outline, so the whole bond fades together
     const highlight: HighlightState = { value: 0 };
     const strands = Array.from({ length: drawnOrder }, () => {
       const mesh = new THREE.Mesh(cylinder, this.materials.bond);
       mesh.userData.target = { kind: "bond", id: bond.id } satisfies PickTarget;
       mesh.userData.highlight = highlight;
-      this.addOutline(mesh);
+      // Drawn lines have no outline
+      if (this.style === "balls") {
+        this.addOutline(mesh);
+      }
       group.add(mesh);
       return mesh;
     });
     this.group.add(group);
-    return { bond, drawnOrder, group, strands, highlight };
+    return { bond, drawnOrder, group, strands, highlight, hidden };
   }
 
   private removeBond(visual: BondVisual) {
@@ -563,14 +736,50 @@ export default class MoleculeView {
       [bond.a, bond.b],
       [bond.b, bond.a],
     ] as const) {
-      const neighbour = neighbours(this.molecule, end).find((n) => n !== other);
-      const visual =
-        neighbour === undefined ? undefined : this.atoms.get(neighbour);
+      // Folded-in hydrogens sit on their atom, so show no direction
+      const visual = neighbours(this.molecule, end)
+        .filter((n) => n !== other)
+        .map((n) => this.atoms.get(n))
+        .find((v) => v && !v.hidden);
       if (visual) {
         return visual.position;
       }
     }
     return undefined;
+  }
+
+  /**
+   * Which side of a double bond its second line goes in a stick drawing:
+   * towards the other bonds at both ends (into a ring, say). None if either
+   * end has no other bond, as for C=O, whose lines then straddle it.
+   */
+  private insideOf(bond: Bond): Vec3 | undefined {
+    const a = this.atoms.get(bond.a)?.position;
+    const b = this.atoms.get(bond.b)?.position;
+    if (!this.molecule || !a || !b) {
+      return undefined;
+    }
+    const axis = normalize(sub(b, a));
+    let sum = ZERO;
+    for (const [end, other, from] of [
+      [bond.a, bond.b, a],
+      [bond.b, bond.a, b],
+    ] as const) {
+      const others = neighbours(this.molecule, end)
+        .filter((n) => n !== other)
+        .map((n) => this.atoms.get(n))
+        .filter((v) => v !== undefined && !v.hidden);
+      if (others.length === 0) {
+        return undefined;
+      }
+      for (const visual of others) {
+        const side = rejection(sub(visual!.position, from), axis);
+        if (length(side) > 1e-6) {
+          sum = add(sum, normalize(side));
+        }
+      }
+    }
+    return length(sum) > 1e-3 ? sum : undefined;
   }
 
   private exists(target: PickTarget): boolean {
@@ -579,8 +788,54 @@ export default class MoleculeView {
       : this.bonds.has(target.id);
   }
 
+  private paintAtom(visual: AtomVisual, paint: Paint) {
+    const { materials } = this;
+    const { element, label } = visual;
+    if (this.style === "stick") {
+      visual.mesh.material = materials.stickDot(label !== null, paint);
+      if (visual.joint) {
+        visual.joint.material = materials.stickLine(paint);
+      }
+      if (label) {
+        label.sprite.material = materials.stickLabel(
+          label.key,
+          label.text,
+          paint,
+        ).material;
+      }
+      return;
+    }
+    visual.mesh.material =
+      paint.kind === "fragment"
+        ? materials.fragmentAtom(element, paint.index, paint.state)
+        : paint.kind === "removal"
+          ? materials.removalAtom(element)
+          : materials.atom(element, visual.charge);
+  }
+
+  private paintBond(visual: BondVisual, paint: Paint) {
+    const { materials } = this;
+    let material: THREE.Material;
+    let outline: OutlineState = "normal";
+    if (this.style === "stick") {
+      material = materials.stickLine(paint);
+    } else if (paint.kind === "fragment") {
+      material = materials.fragmentBond(paint.index, paint.state);
+      if (paint.state === "active") {
+        outline = { tint: fragmentColor(paint.index) };
+      }
+    } else {
+      material =
+        paint.kind === "removal" ? materials.removalBond : materials.bond;
+    }
+    for (const strand of visual.strands) {
+      strand.material = material;
+      this.paintOutline(strand, outline);
+    }
+  }
+
   private refreshHighlight() {
-    const { materials, preview } = this;
+    const { preview } = this;
     const fragmentOf = new Map<AtomId, number>();
     preview?.fragments.forEach((fragment, index) => {
       for (const id of fragment) {
@@ -606,8 +861,13 @@ export default class MoleculeView {
     const canLight = (id: AtomId) =>
       !attach || id === attach.anchor || eligible.has(id);
 
+    const fragmentPaint = (index: number): Paint => ({
+      kind: "fragment",
+      index,
+      state: fragmentState(index),
+    });
+
     for (const [id, visual] of this.atoms) {
-      const { element } = visual;
       const fragment = fragmentOf.get(id);
 
       // Hover and selection fade in; choosing a side swaps materials
@@ -616,55 +876,40 @@ export default class MoleculeView {
         !preview && canLight(id) && lit({ kind: "atom", id }),
       );
 
+      let paint: Paint = PLAIN;
       if (attach && incoming.has(id)) {
-        visual.mesh.material = materials.fragmentAtom(
-          element,
-          0,
-          eligible.has(id) ? "normal" : "dimmed",
-        );
-      } else if (!preview) {
-        visual.mesh.material = materials.atom(element, visual.charge);
-      } else if (fragment !== undefined) {
-        visual.mesh.material = materials.fragmentAtom(
-          element,
-          fragment,
-          fragmentState(fragment),
-        );
-      } else {
-        visual.mesh.material = removing.has(id)
-          ? materials.removalAtom(element)
-          : materials.atom(element, visual.charge);
+        paint = {
+          kind: "fragment",
+          index: 0,
+          state: eligible.has(id) ? "normal" : "dimmed",
+        };
+      } else if (preview && fragment !== undefined) {
+        paint = fragmentPaint(fragment);
+      } else if (preview && removing.has(id)) {
+        paint = REMOVAL;
       }
+      this.paintAtom(visual, paint);
     }
 
     for (const [id, visual] of this.bonds) {
       const { a, b } = visual.bond;
       const fragment = fragmentOf.get(a);
-      let material: THREE.Material;
-      let outline: OutlineState = "normal";
 
       fadeHighlight(
         visual.highlight,
         !preview && !attach && lit({ kind: "bond", id }),
       );
 
+      let paint: Paint = PLAIN;
       if (attach && incoming.has(a)) {
-        material = materials.fragmentBond(0, "normal");
-      } else if (!preview) {
-        material = materials.bond;
-      } else if (fragment !== undefined && fragment === fragmentOf.get(b)) {
-        material = materials.fragmentBond(fragment, fragmentState(fragment));
-        if (fragmentState(fragment) === "active") {
-          outline = { tint: fragmentColor(fragment) };
-        }
-      } else {
-        material = materials.removalBond;
+        paint = { kind: "fragment", index: 0, state: "normal" };
+      } else if (preview) {
+        paint =
+          fragment !== undefined && fragment === fragmentOf.get(b)
+            ? fragmentPaint(fragment)
+            : REMOVAL;
       }
-
-      for (const strand of visual.strands) {
-        strand.material = material;
-        this.paintOutline(strand, outline);
-      }
+      this.paintBond(visual, paint);
     }
 
     // A ring's circle takes on its bonds' look (tinted when choosing a side)
@@ -692,6 +937,11 @@ function fadeHighlight(state: HighlightState, on: boolean) {
     ease: "power2.out",
     overwrite: true,
   });
+}
+
+/** A point beside `a` in the XY plane, square to the bond from `a` to `b` */
+function inPlanePoint(a: Vec3, b: Vec3): Vec3 {
+  return { x: a.x - (b.y - a.y), y: a.y + (b.x - a.x), z: a.z };
 }
 
 function outlineOf(mesh: THREE.Mesh): THREE.Mesh | undefined {

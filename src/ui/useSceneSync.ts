@@ -46,6 +46,10 @@ export function connectScene(world: World): () => void {
     }
 
     let failed = false;
+    // Switching to stick shows the drawing as the info panel does, rather
+    // than turned to match what was on screen
+    const shown: Layout =
+      modeChanged && mode === "stick" ? new Map() : world.layout;
     const layoutOf = async (part: Molecule, shown: Layout) => {
       try {
         return await resolveLayout(part, mode, shown, chem);
@@ -55,9 +59,9 @@ export function connectScene(world: World): () => void {
         return layoutSimple(part);
       }
     };
-    let layout = await layoutOf(current, world.layout);
+    let layout = await layoutOf(current, shown);
     if (incoming) {
-      layout = besideLayout(layout, await layoutOf(incoming, world.layout));
+      layout = besideLayout(layout, await layoutOf(incoming, shown));
     }
     // A newer edit or mode change has superseded this one
     if (token !== request) {
@@ -70,10 +74,14 @@ export function connectScene(world: World): () => void {
     // A molecule sharing no atoms with the last one (opened, from the
     // library, or undoing either) gets the camera refitted
     const replaced = !target.atoms.some((atom) => world.layout.has(atom.id));
+    const stick = mode === "stick";
     world.show(target, layout, {
       animate: !first,
       reframe: first || replaced,
       duration: modeChanged ? MODE_SWITCH_DURATION : undefined,
+      style: stick ? "stick" : "balls",
+      // A new drawing is shown face on, as on paper
+      front: stick && (first || replaced || modeChanged),
     });
     first = false;
   }

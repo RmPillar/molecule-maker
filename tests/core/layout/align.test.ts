@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { alignTo, largestEigenvector } from "../../../src/core/layout/align";
+import {
+  alignFlat,
+  alignTo,
+  largestEigenvector,
+} from "../../../src/core/layout/align";
 import { centroid, type Layout } from "../../../src/core/layout/layout";
 import { layoutSimple } from "../../../src/core/layout/simple";
 import { add, distance, vec3, type Vec3 } from "../../../src/core/layout/vec";
@@ -60,6 +64,35 @@ describe("alignTo", () => {
 
     expect(centroid(aligned.values())).toEqual(vec3(0, 0, 0));
     expect(aligned.get(2)!.x - aligned.get(1)!.x).toBeCloseTo(2);
+  });
+});
+
+describe("alignFlat", () => {
+  const flat = transform(layoutSimple(DEMOS.rings!()), (p) =>
+    vec3(p.x, p.y, 0),
+  );
+
+  it("undoes a turn in the plane and a move", () => {
+    const turn = rotation(vec3(0, 0, 1), 2.4);
+    const moved = transform(flat, (p) => add(turn(p), vec3(4, -1, 0)));
+
+    const aligned = alignFlat(moved, flat);
+
+    for (const [id, p] of aligned) {
+      expect(distance(p, flat.get(id)!)).toBeLessThan(1e-6);
+    }
+  });
+
+  it("undoes a mirror image, staying in the plane", () => {
+    const turn = rotation(vec3(0, 0, 1), 0.7);
+    const mirrored = transform(flat, (p) => turn(vec3(-p.x, p.y, 0)));
+
+    const aligned = alignFlat(mirrored, flat);
+
+    for (const [id, p] of aligned) {
+      expect(p.z).toBe(0);
+      expect(distance(p, flat.get(id)!)).toBeLessThan(1e-6);
+    }
   });
 });
 

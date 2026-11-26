@@ -27,6 +27,17 @@ describe("display store", () => {
     expect(display.status).toBe("ready");
   });
 
+  it("reports no shape progress in stick mode", () => {
+    const display = useDisplayStore();
+    display.setMode("realistic");
+    display.status = "calculating";
+
+    display.setMode("stick");
+
+    expect(display.mode).toBe("stick");
+    expect(display.status).toBe("ready");
+  });
+
   it("counts fit requests so watchers can react to each one", () => {
     const display = useDisplayStore();
 

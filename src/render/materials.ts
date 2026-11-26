@@ -37,13 +37,19 @@ import {
   vec2,
   vec4,
 } from "three/tsl";
-import { ALL_ELEMENTS, ELEMENTS, type ElementSymbol } from "../core/elements";
+import {
+  ALL_ELEMENTS,
+  chargeLabel,
+  ELEMENTS,
+  type ElementSymbol,
+} from "../core/elements";
 import {
   CHARGE_COLORS,
   elementColor,
   SCENE_COLORS,
   type ResolvedTheme,
 } from "../theme";
+import type { StickLabel } from "./stickLabels";
 
 /** Ball radius for an element: hydrogen clearly small, halogens clearly large */
 export function displayRadius(element: ElementSymbol): number {
@@ -58,6 +64,7 @@ type ColorUniform = ReturnType<typeof colorUniform>;
 const palette = {
   background: colorUniform(SCENE_COLORS.light.background),
   bond: colorUniform(SCENE_COLORS.light.bond),
+  line: colorUniform(SCENE_COLORS.light.line),
   positive: colorUniform(CHARGE_COLORS.light.positive),
   negative: colorUniform(CHARGE_COLORS.light.negative),
   positiveOutline: colorUniform(CHARGE_COLORS.light.positiveOutline),
@@ -78,6 +85,7 @@ export function applyTheme(theme: ResolvedTheme, duration: number) {
   const targets: [THREE.Color, number][] = [
     [palette.background.value, SCENE_COLORS[theme].background],
     [palette.bond.value, SCENE_COLORS[theme].bond],
+    [palette.line.value, SCENE_COLORS[theme].line],
     [palette.positive.value, CHARGE_COLORS[theme].positive],
     [palette.negative.value, CHARGE_COLORS[theme].negative],
     [palette.positiveOutline.value, CHARGE_COLORS[theme].positiveOutline],
@@ -128,6 +136,28 @@ export const FRAGMENT_COLORS = [0x22c55e, 0xf59e0b, 0xa855f7, 0x06b6d4];
 export type FragmentState = "normal" | "active" | "dimmed";
 
 export type OutlineState = "normal" | { tint: number };
+
+/**
+ * How an atom or bond is coloured: as usual, tinted as one of the pieces
+ * while choosing a side (or attaching), or red for removal
+ */
+export type Paint =
+  | { kind: "plain" }
+  | { kind: "fragment"; index: number; state: FragmentState }
+  | { kind: "removal" };
+
+export const PLAIN: Paint = { kind: "plain" };
+export const REMOVAL: Paint = { kind: "removal" };
+
+function paintOptions(paint: Paint): SurfaceOptions {
+  if (paint.kind === "fragment") {
+    return { tint: fragmentColor(paint.index), state: paint.state };
+  }
+  return paint.kind === "removal" ? { tint: REMOVAL_COLOR } : {};
+}
+
+const paintKey = (paint: Paint) =>
+  paint.kind === "fragment" ? `${paint.index}:${paint.state}` : paint.kind;
 
 /** Pulses the glow on the piece under the pointer while choosing a side */
 const pulse = (base: number) => sin(time.mul(6)).mul(0.1).add(base);
@@ -204,6 +234,22 @@ const outlineColour = (hex: number | ColorUniform, highlightable: boolean) =>
     color(HIGHLIGHT_OUTLINE_COLOR),
     highlightAmount.mul(float(highlightable ? 1 : 0)),
   );
+
+/**
+ * An unlit colour for the stick style: tinted like `shading`, and turning
+ * blue by the object's highlight amount when plain
+ */
+function flatColour(baseColor: ColorUniform, options: SurfaceOptions) {
+  const { base, glow } = shading(baseColor, {
+    ...options,
+    highlightable: false,
+  });
+  return mix(
+    base.add(glow),
+    color(HIGHLIGHT_COLOR),
+    highlightAmount.mul(float(options.highlightable ? 1 : 0)),
+  );
+}
 
 const toonMaterial = () =>
   new THREE.MeshToonNodeMaterial({ gradientMap: toonGradient });
@@ -354,6 +400,10 @@ function outlineMaterial(hex: number, pixels: number, highlightable: boolean) {
 export class Materials {
   private cache = new Map<string, THREE.Material>();
   private textures = new Map<string, THREE.CanvasTexture>();
+  private labels = new Map<
+    string,
+    { map: THREE.CanvasTexture; aspect: number; anchor: number }
+  >();
 
   /** An atom; a charged one has its outline tinted blue (+) or red (−) */
   atom(element: ElementSymbol, charge = 0) {
@@ -445,6 +495,87 @@ export class Materials {
     );
   }
 
+  /** A stick-style bond line */
+  stickLine(paint: Paint = PLAIN) {
+    return this.get(`stick-line:${paintKey(paint)}`, () => {
+      const material = new THREE.MeshBasicNodeMaterial();
+      material.colorNode = flatColour(palette.line, {
+        ...paintOptions(paint),
+        highlightable: paint.kind === "plain",
+      });
+      return material;
+    });
+  }
+
+  /**
+   * What a stick-style atom's (pickable) mesh shows. Behind a label it's a
+   * disc of background, hiding the ends of the bond lines as a drawing
+   * leaves a gap around its letters. A bare corner is a dot that appears
+   * only when highlighted, or tinted while choosing a side.
+   */
+  stickDot(labelled: boolean, paint: Paint = PLAIN) {
+    if (labelled) {
+      return this.get("stick-backing", () => {
+        const material = new THREE.MeshBasicNodeMaterial();
+        material.colorNode = palette.background;
+        return material;
+      });
+    }
+    return this.get(`stick-dot:${paintKey(paint)}`, () => {
+      const material = new THREE.MeshBasicNodeMaterial({
+        transparent: true,
+        depthWrite: false,
+      });
+      const { tint, state } = paintOptions(paint);
+      material.colorNode = color(tint ?? HIGHLIGHT_COLOR);
+      material.opacityNode =
+        tint === undefined
+          ? highlightAmount.mul(STICK_DOT_OPACITY)
+          : float(state === "dimmed" ? 0.15 : STICK_DOT_OPACITY);
+      return material;
+    });
+  }
+
+  /**
+   * An atom's label in the stick style ("O", "NH₂", "HO", "N⁺"), in the
+   * element's colour (carbon and hydrogen in the line colour). `key`
+   * identifies the text; see `stickLabelKey`.
+   */
+  stickLabel(
+    key: string,
+    text: StickLabel,
+    paint: Paint = PLAIN,
+  ): { material: THREE.SpriteNodeMaterial; aspect: number; anchor: number } {
+    let drawn = this.labels.get(key);
+    if (!drawn) {
+      const { canvas, aspect, anchor } = labelCanvas(text);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.NoColorSpace;
+      this.textures.set(`label:${key}`, map);
+      drawn = { map, aspect, anchor };
+      this.labels.set(key, drawn);
+    }
+    const { map, aspect, anchor } = drawn;
+    const material = this.get(`stick-label:${key}:${paintKey(paint)}`, () => {
+      const material = new THREE.SpriteNodeMaterial({
+        transparent: true,
+        // The transparent box around the letters mustn't hide lines
+        depthWrite: false,
+      });
+      const base =
+        text.element === "C" || text.element === "H"
+          ? palette.line
+          : palette.elements[text.element];
+      material.colorNode = flatColour(base, {
+        ...paintOptions(paint),
+        highlightable: paint.kind === "plain",
+      });
+      material.opacityNode = texture(map).a;
+      return material;
+    }) as THREE.SpriteNodeMaterial;
+    return { material, aspect, anchor };
+  }
+
   dispose() {
     for (const material of this.cache.values()) {
       material.dispose();
@@ -454,6 +585,7 @@ export class Materials {
     }
     this.cache.clear();
     this.textures.clear();
+    this.labels.clear();
   }
 
   private get(key: string, create: () => THREE.Material): THREE.Material {
@@ -512,6 +644,99 @@ function badgeCanvas(label: string) {
   ctx.fillText(label, width / 2, height / 2 + 3);
   return { canvas, aspect: width / height };
 }
+
+/** How opaque a stick-style corner dot is when shown */
+const STICK_DOT_OPACITY = 0.45;
+
+const SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉";
+
+/** The label as plain text, e.g. "NH₃⁺" (for tests and accessibility) */
+export function labelString(text: StickLabel): string {
+  const h =
+    text.hydrogens === 0
+      ? ""
+      : `H${text.hydrogens > 1 ? [...String(text.hydrogens)].map((d) => SUBSCRIPT_DIGITS[Number(d)]).join("") : ""}`;
+  const charge = chargeLabel(text.charge);
+  return text.hydrogensFirst
+    ? `${h}${text.element}${charge}`
+    : `${text.element}${h}${charge}`;
+}
+
+/** Canvas size of a label's main letters, in pixels */
+const LABEL_FONT_PX = 64;
+const LABEL_HEIGHT_PX = 112;
+
+/**
+ * Draws a label as a mask (alpha only; the colour is applied in the shader
+ * so it can follow the theme): the element, its hydrogens with a subscript
+ * count, and the charge as a superscript. Returns the width over height,
+ * and where the element's centre is across it (0–1), so the sprite can be
+ * anchored on the atom.
+ */
+function labelCanvas(text: StickLabel) {
+  const family = "system-ui, sans-serif";
+  const main = `600 ${LABEL_FONT_PX}px ${family}`;
+  const small = `600 ${Math.round(LABEL_FONT_PX * 0.66)}px ${family}`;
+  // Each run: text, font, and baseline shift (down is positive)
+  const runs: { text: string; font: string; shift: number }[] = [];
+  const hydrogens = () => {
+    if (text.hydrogens > 0) {
+      runs.push({ text: "H", font: main, shift: 0 });
+    }
+    if (text.hydrogens > 1) {
+      runs.push({
+        text: String(text.hydrogens),
+        font: small,
+        shift: LABEL_FONT_PX * 0.28,
+      });
+    }
+  };
+  if (text.hydrogensFirst) {
+    hydrogens();
+  }
+  const elementRun = runs.length;
+  runs.push({ text: text.element, font: main, shift: 0 });
+  if (!text.hydrogensFirst) {
+    hydrogens();
+  }
+  const charge = chargeLabel(text.charge);
+  if (charge) {
+    runs.push({ text: charge, font: small, shift: -LABEL_FONT_PX * 0.42 });
+  }
+
+  const measure = document.createElement("canvas").getContext("2d")!;
+  const widths = runs.map((run) => {
+    measure.font = run.font;
+    return measure.measureText(run.text).width;
+  });
+  const padding = 6;
+  const width = Math.ceil(widths.reduce((a, b) => a + b, 0) + padding * 2);
+  const elementStart =
+    padding + widths.slice(0, elementRun).reduce((a, b) => a + b, 0);
+  const elementCentre = elementStart + widths[elementRun]! / 2;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = LABEL_HEIGHT_PX;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.textBaseline = "middle";
+  let x = padding;
+  runs.forEach((run, i) => {
+    ctx.font = run.font;
+    // Optically centred on the atom: capitals sit a touch high otherwise
+    ctx.fillText(run.text, x, LABEL_HEIGHT_PX / 2 + 3 + run.shift);
+    x += widths[i]!;
+  });
+  return {
+    canvas,
+    aspect: width / LABEL_HEIGHT_PX,
+    anchor: elementCentre / width,
+  };
+}
+
+/** World height of a label sprite per pixel of its canvas, in ångströms */
+export const LABEL_WORLD_HEIGHT = (0.55 / LABEL_FONT_PX) * LABEL_HEIGHT_PX;
 
 export const fragmentColor = (index: number) =>
   FRAGMENT_COLORS[index % FRAGMENT_COLORS.length]!;

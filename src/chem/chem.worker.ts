@@ -4,6 +4,7 @@ import * as OCL from "openchemlib";
 import resourcesUrl from "../../node_modules/openchemlib/dist/resources.json?url";
 import {
   canonicalSmiles,
+  flatLayout,
   moleculeFromSmiles,
   realisticLayout,
   stereoAnalysis,
@@ -47,6 +48,13 @@ self.onmessage = async ({ data: request }: MessageEvent<ChemRequest>) => {
         id: request.id,
         ok: true,
         result: structureDiagram(OCL, request.molecule),
+      };
+    } else if (request.type === "flat") {
+      const layout = flatLayout(OCL, request.molecule);
+      response = {
+        id: request.id,
+        ok: true,
+        result: layout ? [...layout] : null,
       };
     } else {
       const layout = realisticLayout(OCL, request.molecule);

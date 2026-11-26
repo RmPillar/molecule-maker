@@ -74,6 +74,8 @@ describe("prefs", () => {
 
     writePrefs({ displayMode: "realistic" }, storage);
     expect(readPrefs(storage)).toEqual({ displayMode: "realistic" });
+    writePrefs({ displayMode: "stick" }, storage);
+    expect(readPrefs(storage)).toEqual({ displayMode: "stick" });
 
     storage.setItem(
       "molecule-maker:prefs",

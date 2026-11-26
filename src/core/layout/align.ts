@@ -57,6 +57,56 @@ export function alignTo(moving: Layout, reference: Layout): Layout {
   return centred(aligned);
 }
 
+/**
+ * `alignTo` for layouts in the XY plane: turns `moving` within the plane,
+ * mirrored if that fits better, to best overlay `reference` on the atoms
+ * they share, then centres it. Keeps a flat drawing steady when an edit
+ * redraws it, without tipping it out of the plane.
+ */
+export function alignFlat(moving: Layout, reference: Layout): Layout {
+  const shared = [...moving.keys()].filter((id) => reference.has(id));
+  if (shared.length < 2) {
+    return centred(moving);
+  }
+  const movingCentre = centroid(shared.map((id) => moving.get(id)!));
+  const referenceCentre = centroid(shared.map((id) => reference.get(id)!));
+
+  // The best turn for each handedness (2D Procrustes): its angle comes from
+  // the summed dot and cross products, and its fit from their length
+  const fit = (mirror: number) => {
+    let dot = 0;
+    let cross = 0;
+    for (const id of shared) {
+      const m = sub(moving.get(id)!, movingCentre);
+      const r = sub(reference.get(id)!, referenceCentre);
+      dot += mirror * m.x * r.x + m.y * r.y;
+      cross += mirror * m.x * r.y - m.y * r.x;
+    }
+    return {
+      mirror,
+      angle: Math.atan2(cross, dot),
+      score: Math.hypot(dot, cross),
+    };
+  };
+  const plain = fit(1);
+  const mirrored = fit(-1);
+  // Ties (a straight chain) keep the drawing as it is
+  const best = mirrored.score > plain.score + 1e-9 ? mirrored : plain;
+  const cos = Math.cos(best.angle);
+  const sin = Math.sin(best.angle);
+
+  const aligned: Layout = new Map();
+  for (const [id, p] of moving) {
+    const { x, y, z } = sub(p, movingCentre);
+    const mx = best.mirror * x;
+    aligned.set(
+      id,
+      add(vec3(mx * cos - y * sin, mx * sin + y * cos, z), referenceCentre),
+    );
+  }
+  return centred(aligned);
+}
+
 function quaternionRotation(w: number, x: number, y: number, z: number) {
   return (p: Vec3): Vec3 =>
     vec3(

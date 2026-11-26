@@ -1,6 +1,6 @@
 import type { Molecule } from "./core/molecule";
 import { parseMoleculeFile, serialise } from "./core/serialise";
-import type { DisplayMode, Theme } from "./stores/display";
+import { DISPLAY_MODES, type DisplayMode, type Theme } from "./stores/display";
 import { safeLocalStorage } from "./storage";
 
 // The current molecule and display preferences survive a page refresh.
@@ -49,7 +49,7 @@ export function readPrefs(storage = safeLocalStorage()): Prefs {
   try {
     const stored = JSON.parse(storage?.getItem(PREFS_KEY) ?? "{}") as Prefs;
     const prefs: Prefs = {};
-    if (stored.displayMode === "simple" || stored.displayMode === "realistic") {
+    if (DISPLAY_MODES.includes(stored.displayMode!)) {
       prefs.displayMode = stored.displayMode;
     }
     if (typeof stored.infoOpen === "boolean") {

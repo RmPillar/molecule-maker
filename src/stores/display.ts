@@ -2,7 +2,13 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import type { ResolvedTheme } from "../theme";
 
-export type DisplayMode = "simple" | "realistic";
+/** "stick" is a flat skeletal drawing, like the info panel's */
+export type DisplayMode = "simple" | "realistic" | "stick";
+export const DISPLAY_MODES: readonly DisplayMode[] = [
+  "simple",
+  "realistic",
+  "stick",
+];
 /** "auto" follows the browser or system setting */
 export type Theme = "light" | "dark" | "auto";
 
@@ -37,7 +43,8 @@ export const useDisplayStore = defineStore("display", () => {
 
   function setMode(next: DisplayMode) {
     mode.value = next;
-    if (next === "simple") {
+    // Only the realistic shape reports its progress
+    if (next !== "realistic") {
       status.value = "ready";
     }
   }

@@ -7,6 +7,8 @@ import { fitDistance, NO_INSETS, viewOffset, type Insets } from "./framing";
 // Extra room around the molecule when fitting, and the closest a fit will go
 const FIT_MARGIN = 1.2;
 const MIN_FIT_DISTANCE = 6;
+// Looking straight down -Z at the XY plane
+const FRONT = new THREE.Vector3(0, 0, 1);
 
 // World units are ångströms, so a small molecule spans roughly 2–15 units
 export default class Camera {
@@ -17,6 +19,8 @@ export default class Camera {
   private insets: Insets = NO_INSETS;
   /** Current (animated) view offset in CSS pixels */
   private offset = { x: 0, y: 0 };
+  /** The camera's move from `fit`, while it runs */
+  private move: gsap.core.Tween | null = null;
 
   constructor() {
     const { sizes, scene, canvas } = this.experience;
@@ -41,11 +45,12 @@ export default class Camera {
   /**
    * Moves the camera along its current line of sight so a sphere of `radius`
    * around the molecule's centre fits the uncovered part of the view. Only
-   * zooms out unless `zoomIn`; `recenter` also undoes any panning.
+   * zooms out unless `zoomIn`; `recenter` also undoes any panning, and
+   * `front` swings round to look straight at the XY plane (a flat drawing).
    */
   fit(
     radius: number,
-    { zoomIn = false, animate = true, recenter = false } = {},
+    { zoomIn = false, animate = true, recenter = false, front = false } = {},
   ) {
     const { width, height } = this.experience.sizes;
     const distance = THREE.MathUtils.clamp(
@@ -60,30 +65,51 @@ export default class Camera {
       this.controls.maxDistance,
     );
 
-    const target = recenter
-      ? new THREE.Vector3()
-      : this.controls.target.clone();
-    const direction = this.instance.position.clone().sub(this.controls.target);
-    if (!recenter && !zoomIn && distance <= direction.length()) {
+    const startTarget = this.controls.target.clone();
+    const endTarget = recenter ? new THREE.Vector3() : startTarget.clone();
+    const offset = this.instance.position.clone().sub(startTarget);
+    const startLength = offset.length();
+    const keepDistance = !recenter && !zoomIn && distance <= startLength;
+    if (keepDistance && !front) {
       return;
     }
-    const destination = direction.setLength(distance).add(target);
-    const duration = animate ? 0.6 : 0;
+    const endLength = keepDistance ? startLength : distance;
+    const startDirection = offset.normalize();
+    const endDirection = front ? FRONT : startDirection;
 
-    gsap.killTweensOf([this.instance.position, this.controls.target]);
-    gsap.to(this.instance.position, {
-      ...destination,
-      duration,
+    // Turn about the target rather than cutting across, so the camera
+    // never passes through the molecule
+    const turn = new THREE.Quaternion().setFromUnitVectors(
+      startDirection,
+      endDirection,
+    );
+    const step = new THREE.Quaternion();
+    const progress = { t: 0 };
+    const apply = () => {
+      const { t } = progress;
+      step.identity().slerp(turn, t);
+      this.controls.target.lerpVectors(startTarget, endTarget, t);
+      this.instance.position
+        .copy(startDirection)
+        .applyQuaternion(step)
+        .multiplyScalar(THREE.MathUtils.lerp(startLength, endLength, t))
+        .add(this.controls.target);
+    };
+
+    if (this.move) {
+      this.move.kill();
+    }
+    this.move = gsap.to(progress, {
+      t: 1,
+      duration: animate ? 0.6 : 0,
       ease: "power2.inOut",
+      onUpdate: apply,
+      onComplete: () => {
+        this.move = null;
+      },
     });
-    if (recenter) {
-      gsap.to(this.controls.target, {
-        x: 0,
-        y: 0,
-        z: 0,
-        duration,
-        ease: "power2.inOut",
-      });
+    if (!animate) {
+      apply();
     }
   }
 
@@ -126,11 +152,8 @@ export default class Camera {
   }
 
   destroy() {
-    gsap.killTweensOf([
-      this.instance.position,
-      this.controls.target,
-      this.offset,
-    ]);
+    this.move?.kill();
+    gsap.killTweensOf(this.offset);
     this.controls.dispose();
     this.experience.scene.remove(this.instance);
   }

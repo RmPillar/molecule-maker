@@ -5,7 +5,7 @@ import type { Insets } from "./framing";
 import type { ResolvedTheme } from "../theme";
 import { THEME_FADE_SECONDS } from "../theme";
 import { applyTheme, sceneBackground } from "./materials";
-import MoleculeView from "./MoleculeView";
+import MoleculeView, { type MoleculeStyle } from "./MoleculeView";
 import Picking from "./Picking";
 
 export interface ShowOptions {
@@ -14,6 +14,10 @@ export interface ShowOptions {
   reframe?: boolean;
   /** Seconds for atoms to glide to their new positions */
   duration?: number;
+  /** How atoms and bonds are drawn */
+  style?: MoleculeStyle;
+  /** Turn the camera to face the XY plane (a flat drawing) */
+  front?: boolean;
 }
 
 export default class World {
@@ -39,15 +43,22 @@ export default class World {
   show(
     molecule: Molecule,
     layout: Layout,
-    { animate = true, reframe = false, duration }: ShowOptions = {},
+    {
+      animate = true,
+      reframe = false,
+      duration,
+      style = "balls",
+      front = false,
+    }: ShowOptions = {},
   ) {
     // Coming from an empty view there's nothing to move the camera from
     const fromEmpty = this.layout.size === 0;
     this.layout = layout;
-    this.view.sync(molecule, layout, { animate, duration });
+    this.view.sync(molecule, layout, { animate, duration, style });
     this.experience.camera.fit(this.view.boundingRadius(layout), {
       zoomIn: reframe,
       animate: animate && !fromEmpty,
+      front,
     });
   }
 

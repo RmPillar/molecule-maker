@@ -1,7 +1,7 @@
 import type * as OCLModule from "openchemlib";
 import { isAllowedCharge, type ElementSymbol } from "../core/elements";
 import { connectedComponents, subMolecule } from "../core/fragments";
-import type { Layout } from "../core/layout/layout";
+import { centred, type Layout } from "../core/layout/layout";
 import { arrangePieces } from "../core/layout/pieces";
 import { vec3, type Vec3 } from "../core/layout/vec";
 import {
@@ -178,6 +178,48 @@ function drawDiagram(ocl: OCL, mol: OCLModule.Molecule): StructureDiagram {
     width: size ? Number(size[1]) : 100,
     height: size ? Number(size[2]) : 100,
   };
+}
+
+/** Bond length in a flat layout, in ångströms (OpenChemLib's are 1 long) */
+const FLAT_BOND_LENGTH = 1.5;
+
+/**
+ * Flat positions in the XY plane, laid out by OpenChemLib as for the
+ * structure diagram. A skeletal formula doesn't draw hydrogens on other
+ * atoms, so each sits on its atom. Null if an atom couldn't be placed.
+ */
+export function flatLayout(ocl: OCL, molecule: Molecule): Layout | null {
+  if (molecule.atoms.length === 0) {
+    return new Map();
+  }
+  const mol = toOclMolecule(ocl, molecule);
+  mol.inventCoordinates();
+
+  // OpenChemLib's y runs down the page
+  const layout: Layout = new Map();
+  for (const [id, i] of mappedAtoms(mol, molecule)) {
+    layout.set(
+      id,
+      vec3(
+        mol.getAtomX(i) * FLAT_BOND_LENGTH,
+        -mol.getAtomY(i) * FLAT_BOND_LENGTH,
+        0,
+      ),
+    );
+  }
+  for (const atom of molecule.atoms) {
+    if (layout.has(atom.id)) {
+      continue;
+    }
+    const host = neighbours(molecule, atom.id)
+      .map((id) => layout.get(id))
+      .find((position) => position !== undefined);
+    if (!host) {
+      return null;
+    }
+    layout.set(atom.id, host);
+  }
+  return centred(layout);
 }
 
 /**

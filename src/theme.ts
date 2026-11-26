@@ -27,10 +27,13 @@ export function elementColor(
     : ELEMENTS[symbol].color;
 }
 
-/** Colours of the 3D view (and the page behind it) for each theme */
+/**
+ * Colours of the 3D view (and the page behind it) for each theme. `line` is
+ * the stick drawing's bonds and carbon labels, dark like ink on paper.
+ */
 export const SCENE_COLORS = {
-  light: { background: 0xe7e5e4, bond: 0x9ca3af },
-  dark: { background: 0x3a3a40, bond: 0xa1a1aa },
+  light: { background: 0xe7e5e4, bond: 0x9ca3af, line: 0x27272a },
+  dark: { background: 0x3a3a40, bond: 0xa1a1aa, line: 0xe4e4e7 },
 } as const satisfies Record<ResolvedTheme, unknown>;
 
 /**

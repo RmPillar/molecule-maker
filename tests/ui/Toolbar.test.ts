@@ -57,7 +57,9 @@ describe("ToolBar", () => {
     expect(items.map((i) => i.attributes("aria-checked"))).toEqual([
       "true",
       "false",
+      "false",
     ]);
+    expect(items[2]!.text()).toContain("Stick");
 
     await items[1]!.trigger("click");
     expect(display.mode).toBe("realistic");

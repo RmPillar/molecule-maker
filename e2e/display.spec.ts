@@ -29,7 +29,7 @@ const bondAngle = (page: Page, a: number, centre: number, b: number) =>
     [a, centre, b] as [number, number, number],
   );
 
-async function setMode(page: Page, mode: "Simple" | "Realistic") {
+async function setMode(page: Page, mode: "Simple" | "Realistic" | "Stick") {
   await page.getByRole("button", { name: "Display mode" }).click();
   await page.getByRole("menuitemradio", { name: mode }).click();
   await expect(page.getByTestId("shape-status")).toBeHidden({
@@ -74,4 +74,26 @@ test("edits made in realistic mode stay realistic", async ({ page }) => {
   });
 
   await expect.poll(() => bondAngle(page, 1, 2, 4)).toBeLessThan(118);
+});
+
+test("draws a flat stick drawing that can still be edited", async ({
+  page,
+}) => {
+  // Hexane: C1–C2–C4–C6–C8–C10 (bonds take the odd ids)
+  await open(page, "/?demo=hexane");
+  await setMode(page, "Stick");
+
+  // Zig-zag, flat, with drawing-length bonds
+  await expect.poll(() => bondAngle(page, 1, 2, 4)).toBeCloseTo(120, 0);
+  expect(await bondLength(page, 1, 2)).toBeCloseTo(1.5, 1);
+  const flat = await page.evaluate(() =>
+    [...window.experience!.world.layout.values()].every(
+      (p) => Math.abs(p.z) < 1e-6,
+    ),
+  );
+  expect(flat).toBe(true);
+
+  // Carbons are bare corners, but still open their menu
+  await clickAtom(page, 1);
+  await expect(page.getByTestId("atom-menu")).toBeVisible();
 });

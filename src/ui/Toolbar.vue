@@ -35,7 +35,15 @@ const modes: Choice<DisplayMode>[] = [
     label: "Realistic",
     hint: "Real bond angles and lengths, from the MMFF94 force field",
   },
+  {
+    value: "stick",
+    label: "Stick",
+    hint: "A flat skeletal drawing: carbons at the corners, hydrogens implied",
+  },
 ];
+const modeLabel = computed(
+  () => modes.find((option) => option.value === display.mode)!.label,
+);
 
 const themes: Choice<Theme>[] = [
   { value: "light", label: "Light" },
@@ -184,7 +192,7 @@ const shapeBusy = computed(
     </ToolButton>
     <ToolChoice
       label="Display mode"
-      :hint="`Display mode: ${display.mode === 'simple' ? 'Simple' : 'Realistic'}`"
+      :hint="`Display mode: ${modeLabel}`"
       :options="modes"
       :model-value="display.mode"
       :quiet="shapeBusy"

@@ -3,6 +3,8 @@ import {
   bondCylinders,
   MULTIPLE_RADIUS,
   SINGLE_RADIUS,
+  STICK_BONDS,
+  stickCylinders,
   STRAND_SPACING,
 } from "../../src/render/bondGeometry";
 import { distance, dot, normalize, sub, vec3 } from "../../src/core/layout/vec";
@@ -54,5 +56,30 @@ describe("bondCylinders", () => {
     expect(distance(cylinders[0]!.start, cylinders[1]!.start)).toBeCloseTo(
       STRAND_SPACING,
     );
+  });
+});
+
+describe("stickCylinders", () => {
+  const a = vec3(0, 0, 0);
+  const b = vec3(1.5, 0, 0);
+
+  it("draws a double bond as a full line and a shorter inner one", () => {
+    const [main, inner] = stickCylinders(a, b, 2, undefined, vec3(0, 2, 0));
+
+    expect(main).toEqual({ start: a, end: b, radius: STICK_BONDS.single });
+    expect(inner!.start.y).toBeCloseTo(STICK_BONDS.spacing);
+    expect(inner!.end.y).toBeCloseTo(STICK_BONDS.spacing);
+    expect(inner!.start.x).toBeGreaterThan(0);
+    expect(inner!.end.x).toBeLessThan(1.5);
+  });
+
+  it("straddles the bond with no inside to draw towards", () => {
+    const lines = stickCylinders(a, b, 2, vec3(0, 1, 0));
+
+    expect(lines.map((l) => l.start.y)).toEqual([
+      -STICK_BONDS.spacing / 2,
+      STICK_BONDS.spacing / 2,
+    ]);
+    expect(lines.every((l) => l.radius === STICK_BONDS.multiple)).toBe(true);
   });
 });

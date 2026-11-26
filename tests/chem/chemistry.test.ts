@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as OCL from "openchemlib";
 import {
   canonicalSmiles,
+  flatLayout,
   moleculeFromSmiles,
   realisticLayout,
   structureDiagram,
@@ -70,6 +71,57 @@ describe("canonicalSmiles", () => {
 
   it("returns an empty string for an empty molecule", () => {
     expect(canonicalSmiles(OCL, EMPTY_MOLECULE)).toBe("");
+  });
+});
+
+describe("flatLayout", () => {
+  it("lays the skeleton out flat, with drawing-length bonds", () => {
+    const b = new Builder("C");
+    const c2 = b.add(1);
+    const o = b.add(c2, "O");
+    const molecule = b.fill().molecule;
+
+    const layout = flatLayout(OCL, molecule)!;
+
+    expect([...layout.keys()].sort()).toEqual(
+      molecule.atoms.map((a) => a.id).sort(),
+    );
+    for (const p of layout.values()) {
+      expect(p.z).toBe(0);
+    }
+    expect(distance(layout.get(1)!, layout.get(c2)!)).toBeCloseTo(1.5);
+    expect(distance(layout.get(c2)!, layout.get(o)!)).toBeCloseTo(1.5);
+    // A zig-zag, as drawn
+    expect(angle(layout, 1, c2, o)).toBeCloseTo(120, 0);
+  });
+
+  it("puts each hydrogen on its atom", () => {
+    const b = new Builder("C");
+    b.add(1, "O");
+    const molecule = b.fill().molecule;
+
+    const layout = flatLayout(OCL, molecule)!;
+
+    for (const atom of molecule.atoms.filter((a) => a.element === "H")) {
+      const host = molecule.bonds.find(
+        (bond) => bond.a === atom.id || bond.b === atom.id,
+      )!;
+      const other = host.a === atom.id ? host.b : host.a;
+      expect(layout.get(atom.id)).toEqual(layout.get(other));
+    }
+  });
+
+  it("draws a molecule of hydrogen as its atoms", () => {
+    const b = new Builder("H");
+    const h2 = b.add(1, "H");
+
+    const layout = flatLayout(OCL, b.molecule)!;
+
+    expect(distance(layout.get(1)!, layout.get(h2)!)).toBeGreaterThan(0.5);
+  });
+
+  it("returns an empty layout for an empty molecule", () => {
+    expect(flatLayout(OCL, EMPTY_MOLECULE)).toEqual(new Map());
   });
 });
 
